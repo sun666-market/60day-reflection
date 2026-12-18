@@ -1,0 +1,74 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# rish 过渡 shim：Shizuku 在本机起不来时，转发到本机 adb（uid 2000）
+# 用法与原版一致：rish -c "命令"
+# 想固定设备：RISH_ADB_SERIAL=xxx rish -c ...
+# adb 不可用时回退到原来的 Shizuku 版（~/rish.shizuku），但限时 8 秒，绝不卡死外层
+ADB="${ADB:-${PREFIX:-/data/data/com.termux/files/usr}/bin/adb}"
+export HOME="${HOME:-/data/data/com.termux/files/home}"
+export PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
+export PATH="$PREFIX/bin:$HOME/bin:$PATH"
+TIMEOUT="${TIMEOUT:-timeout}"
+
+adb_server_alive() {
+  "$TIMEOUT" -k 2 5 "$ADB" devices </dev/null >/dev/null 2>&1
+}
+
+kill_adb_server() {
+  for p in $(ps -ef 2>/dev/null | awk '/[a]db -L tcp:5037 fork-server server/{print $2}'); do
+    kill -9 "$p" 2>/dev/null
+  done
+}
+
+restart_adb_server() {
+  kill_adb_server
+  sleep 1
+  "$TIMEOUT" -k 2 8 "$ADB" start-server </dev/null >/dev/null 2>&1 || true
+}
+
+get_serial() {
+  "$TIMEOUT" -k 2 5 "$ADB" devices 2>/dev/null | awk 'NR>1 && $2=="device"{print $1; exit}'
+}
+
+wait_for_device() {
+  # 连上/重启后设备可能晚几秒才出现在列表里，最多轮询 6 秒
+  i=0
+  while [ "$i" -lt 6 ]; do
+    SERIAL=$(get_serial)
+    [ -n "$SERIAL" ] && return 0
+    sleep 1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+try_connect() {
+  "$TIMEOUT" -k 2 6 "$ADB" disconnect 127.0.0.1:5555 </dev/null >/dev/null 2>&1 || true
+  "$TIMEOUT" -k 2 6 "$ADB" connect 127.0.0.1:5555 </dev/null >/dev/null 2>&1 || true
+  wait_for_device
+}
+
+# 先确保 adb server 本身没卡死（卡死就杀掉重启，避免 rish 永久挂住）
+if ! adb_server_alive; then
+  restart_adb_server
+fi
+
+SERIAL="${RISH_ADB_SERIAL:-}"
+if [ -z "$SERIAL" ]; then
+  SERIAL=$(get_serial)
+fi
+if [ -z "$SERIAL" ]; then
+  # adb server 重启后设备列表可能丢了，试连本机 adb tcpip 端口并等待
+  try_connect || true
+fi
+if [ -z "$SERIAL" ]; then
+  # 再重启一次 adb server 并重连
+  restart_adb_server
+  try_connect || true
+fi
+if [ -n "$SERIAL" ]; then
+  [ "${1:-}" = "-c" ] && shift
+  exec "$TIMEOUT" -k 2 40 "$ADB" -s "$SERIAL" shell "$@"
+fi
+echo "rish(shim): 没有在线 adb 设备，回退 Shizuku（限时 8 秒）" >&2
+# 回退也必须限时，避免 Shizuku 挂起把整个拦截循环卡死
+exec "$TIMEOUT" -k 2 8 "$HOME/rish.shizuku" "$@"

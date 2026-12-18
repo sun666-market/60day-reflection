@@ -1,0 +1,49 @@
+# 本地配置（含个人路径/IP/SSH 别名，绝不提交）
+config.ini
+config.local.ini
+scan_words.txt
+
+# 个人数据与运行时文件
+data.json
+daily_tasks.json
+fired.json
+weekly_done.json
+diary_sync.json
+backup_done.json
+phone_sync.json
+role.txt
+sync/
+backups/
+weekly/
+*.log
+*.pid
+
+# 临时与备份
+*.tmp
+*.bak
+*.bak-*
+*.pyc
+__pycache__/
+.venv/
+_council_brief.txt
+_council_out.txt
+
+# 密钥与 SSH
+*.key
+*.pem
+id_rsa*
+id_ed25519*
+known_hosts
+.ssh/
+
+# Obsidian 与 Office 临时文件
+.obsidian/
+~$*.xlsx
+*.xlsx
+
+# 系统与 IDE
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/

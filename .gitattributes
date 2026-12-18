@@ -1,0 +1,8 @@
+# 统一换行：脚本在手机上保持 LF；Windows 上的 PowerShell 允许 CRLF
+* text=auto
+*.py text eol=lf
+*.sh text eol=lf
+devices/common/rish text eol=lf
+*.md text eol=lf
+*.ini text eol=lf
+*.ps1 text eol=crlf

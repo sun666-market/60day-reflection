@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f13">
+<title>60 天反思</title>
+<style>
+  :root {
+    --bg: #0d0f13;
+    --panel: #151920;
+    --panel-2: #1b2029;
+    --line: #2a3240;
+    --line-soft: #202733;
+    --text: #e8ebf0;
+    --muted: #8e99aa;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, .18);
+  }
+  * { -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    min-height: 100vh;
+    padding-bottom: calc(env(safe-area-inset-bottom) + 24px);
+  }
+  .top {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(13, 15, 19, .97);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line-soft);
+    padding: calc(env(safe-area-inset-top) + 12px) 14px 6px;
+  }
+  .top-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  h1 { margin: 0; font-size: 22px; letter-spacing: .5px; font-weight: 700; }
+  .sub { margin-top: 3px; font-size: 12px; color: var(--muted); }
+  .today-badge {
+    flex: 0 0 auto; border: 1px solid #2c3b52; background: var(--accent-soft); color: #bfdbfe;
+    padding: 7px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap;
+  }
+  .days {
+    display: flex; gap: 7px; overflow-x: auto; padding: 12px 0 8px;
+    scrollbar-width: none; -ms-overflow-style: none;
+  }
+  .days::-webkit-scrollbar { display: none; }
+  .day-chip {
+    flex: 0 0 auto; width: 48px; height: 48px; padding: 0;
+    border-radius: 12px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    font-family: inherit; position: relative;
+  }
+  .day-chip b { font-size: 15px; line-height: 1.1; color: #cbd5e1; font-weight: 700; }
+  .day-chip span { font-size: 9px; line-height: 1.1; opacity: .85; }
+  .day-chip.selected {
+    background: var(--accent); border-color: var(--accent);
+    box-shadow: 0 4px 14px rgba(59, 130, 246, .3);
+  }
+  .day-chip.selected b, .day-chip.selected span { color: #fff; }
+  .day-chip.today:not(.selected)::after {
+    content: ""; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px;
+    border-radius: 50%; background: #60a5fa;
+  }
+  main { padding: 12px 10px 0; }
+  .sheet {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    overflow: hidden; box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
+  }
+  .date-title {
+    padding: 16px 12px; text-align: center; font-size: 20px; font-weight: 700;
+    background: linear-gradient(135deg, #2b3240, #1d222c);
+    border-bottom: 1px solid var(--line);
+    letter-spacing: 1px;
+  }
+  .lock-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; border-bottom: 1px solid var(--line-soft);
+    background: #11161d;
+  }
+  .lock-btn {
+    flex: 0 0 auto; padding: 9px 14px; border-radius: 10px;
+    border: 1px solid #2c3b52; background: var(--accent); color: #fff;
+    font-family: inherit; font-size: 13px; font-weight: 700;
+  }
+  .lock-btn.locked { background: #1b2432; color: #9fb3cc; border-color: #33465f; }
+  .lock-hint { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+  .add-row:disabled { opacity: .4; pointer-events: none; }
+  .cell.locked { color: #aeb8c8; background: rgba(255, 255, 255, .02); }
+  .thead, .row {
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1.16fr) minmax(0, .84fr);
+  }
+  .thead > div:first-child { white-space: nowrap; padding-left: 0; padding-right: 0; font-size: 12px; }
+  .thead {
+    background: #10141b; color: #aeb9c9; font-size: 13px; font-weight: 600;
+    border-bottom: 1px solid var(--line);
+  }
+  .thead > div { padding: 10px 6px; text-align: center; border-right: 1px solid var(--line-soft); }
+  .thead > div:last-child { border-right: 0; }
+  .row { border-bottom: 1px solid var(--line-soft); }
+  .row:last-child { border-bottom: 0; }
+  .row:nth-child(even) { background: rgba(255, 255, 255, .018); }
+  .c-no {
+    display: flex; align-items: flex-start; justify-content: center;
+    padding-top: 11px; font-size: 13px; color: #93a1b5; font-weight: 600;
+    border-right: 1px solid var(--line-soft);
+  }
+  .cell {
+    display: block; width: 100%; box-sizing: border-box;
+    border: 0; outline: 0; resize: none; overflow: hidden;
+    background: transparent; color: var(--text);
+    font-family: inherit; font-size: 15px; line-height: 1.45;
+    padding: 10px 9px; min-height: 42px; height: 42px;
+    border-right: 1px solid var(--line-soft);
+  }
+  .cell:last-child { border-right: 0; }
+  .cell::placeholder { color: #4c586a; }
+  .cell:focus { background: rgba(59, 130, 246, .08); }
+  .reflect-box {
+    border-top: 1px solid var(--line);
+    padding: 12px 12px 14px;
+    background: rgba(255, 255, 255, .012);
+  }
+  .reflect-title { font-size: 14px; font-weight: 700; color: #cbd5e1; margin-bottom: 8px; }
+  .reflect-input {
+    display: block; width: 100%; box-sizing: border-box;
+    border: 1px solid var(--line); border-radius: 12px;
+    background: var(--panel-2); color: var(--text);
+    font-family: inherit; font-size: 15px; line-height: 1.6;
+    padding: 11px 12px; min-height: 140px; resize: vertical; outline: 0;
+  }
+  .reflect-input::placeholder { color: #4c586a; }
+  .reflect-input:focus { border-color: var(--accent); background: rgba(59, 130, 246, .08); }
+  .add-row {
+    display: block; width: calc(100% - 20px); margin: 12px 10px 0; padding: 12px;
+    border-radius: 12px; border: 1px dashed #3a475b; background: rgba(21, 25, 32, .6);
+    color: #9fc3ff; font-family: inherit; font-size: 14px; font-weight: 600;
+  }
+  .add-row:active { background: rgba(59, 130, 246, .15); }
+  .footer-tip {
+    text-align: center; color: #6e7b8f; font-size: 11.5px; line-height: 1.6;
+    padding: 14px 12px 4px;
+  }
+  #saveState { color: #7dd3fc; }
+  #saveState.warn { color: #fbbf24; }
+  .lock-btn:disabled, .add-row:disabled { opacity: .45; }
+  .cell[readonly], .reflect-input[readonly] { opacity: .85; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-row">
+    <div>
+      <h1>60 天反思</h1>
+      <div class="sub" id="subtitle">2026.12.18 – 2027.02.15 · 每天一页</div>
+    </div>
+    <button class="today-badge" id="todayBadge" type="button">今天</button>
+  </div>
+  <nav class="days" id="days" aria-label="选择日期"></nav>
+</header>
+<main>
+  <section class="sheet">
+    <div class="date-title" id="dateTitle">日期：12.18</div>
+    <div class="lock-bar">
+      <button class="lock-btn" id="lockBtn" type="button">启动计划</button>
+      <span class="lock-hint" id="lockHint">启动后「计划做什么」不能修改</span>
+    </div>
+    <div class="thead">
+      <div>序号</div>
+      <div id="thContent">内容12.18</div>
+      <div>备注</div>
+    </div>
+    <div id="rows"></div>
+    <div class="reflect-box">
+      <div class="reflect-title">每日反思</div>
+      <textarea class="reflect-input" id="reflection" placeholder="写今天的反思…"></textarea>
+    </div>
+  </section>
+  <button class="add-row" id="addRow" type="button">＋ 加一行</button>
+  <div class="footer-tip">内容写「时间 任务」会自动到点提醒，例：14:00 写作业<br>电脑 Obsidian「每日主线」里带时间的任务也会同步提醒<br>备注 = 实际做了什么 · 下面空白处写每日反思 · 改动自动保存 · <span id="saveState">已保存</span></div>
+</main>
+<script>
+(function () {
+  'use strict';
+
+  var START_Y = 2026, START_M = 11, START_D = 18;
+  var N = 60;
+  var MIN_ROWS = 12;
+  var state = {};
+  var current = 1;
+  var saveTimer = null;
+  var retryTimer = null;
+  var STORE_KEY = 'reflect_current';
+  var DIRTY_KEY = 'reflect_dirty';
+  var readonly = false;
+  var lastDataText = '';
+
+  var daysEl = document.getElementById('days');
+  var rowsEl = document.getElementById('rows');
+  var dateTitle = document.getElementById('dateTitle');
+  var thContent = document.getElementById('thContent');
+  var todayBadge = document.getElementById('todayBadge');
+  var saveState = document.getElementById('saveState');
+  var reflectionEl = document.getElementById('reflection');
+  var lockBtn = document.getElementById('lockBtn');
+  var lockHint = document.getElementById('lockHint');
+  var addRowBtn = document.getElementById('addRow');
+  var subtitleEl = document.getElementById('subtitle');
+
+  function dateFor(day) {
+    return new Date(START_Y, START_M, START_D + day - 1);
+  }
+  function label(day) {
+    var d = dateFor(day);
+    return (d.getMonth() + 1) + '.' + String(d.getDate()).padStart(2, '0');
+  }
+  function shortDate(day) {
+    var d = dateFor(day);
+    return (d.getMonth() + 1) + '.' + d.getDate();
+  }
+  function todayDay() {
+    var now = new Date();
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var start = new Date(START_Y, START_M, START_D);
+    var diff = Math.round((today - start) / 86400000) + 1;
+    return (diff >= 1 && diff <= N) ? diff : null;
+  }
+
+  function setStatus(text, warn) {
+    saveState.textContent = text;
+    saveState.className = warn ? 'warn' : '';
+  }
+
+  function fmtDate(d) {
+    return d.getFullYear() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0');
+  }
+  function applyMeta(meta) {
+    if (!meta) return;
+    var parts = String(meta.start_date || '').split('-');
+    if (parts.length === 3) {
+      START_Y = Number(parts[0]);
+      START_M = Number(parts[1]) - 1;
+      START_D = Number(parts[2]);
+    }
+    if (meta.days) N = Number(meta.days);
+    if (meta.title) {
+      document.querySelector('h1').textContent = meta.title;
+      document.title = meta.title;
+    }
+    subtitleEl.textContent = fmtDate(dateFor(1)) + ' – ' + fmtDate(dateFor(N)) + ' · 每天一页';
+  }
+
+  function getRows(day) {
+    var key = String(day);
+    if (!Array.isArray(state[key])) state[key] = [];
+    var arr = state[key];
+    while (arr.length < MIN_ROWS) arr.push({ content: '', remark: '' });
+    return arr;
+  }
+
+  function reflectMap() {
+    if (!state._reflect || typeof state._reflect !== 'object' || Array.isArray(state._reflect)) state._reflect = {};
+    return state._reflect;
+  }
+  function getReflection(day) {
+    var v = reflectMap()[String(day)];
+    return typeof v === 'string' ? v : '';
+  }
+  function setReflection(day, value) {
+    reflectMap()[String(day)] = value;
+  }
+  function lockedMap() {
+    if (!state._locked || typeof state._locked !== 'object' || Array.isArray(state._locked)) state._locked = {};
+    return state._locked;
+  }
+  function isLocked(day) {
+    return !!lockedMap()[String(day)];
+  }
+  function renderLockUI(day) {
+    var locked = isLocked(day);
+    lockBtn.textContent = locked ? '已启动 · 计划已锁' : '启动计划';
+    lockBtn.classList.toggle('locked', locked);
+    if (readonly) {
+      lockBtn.disabled = true;
+      addRowBtn.disabled = true;
+      lockHint.textContent = '平板只读，自动同步手机；修改请到手机';
+      return;
+    }
+    lockHint.textContent = locked ? '「计划做什么」已锁定，实际和反思仍可修改' : '启动后「计划做什么」不能修改';
+    addRowBtn.disabled = locked;
+  }
+
+  function autosize(ta) {
+    ta.style.height = 'auto';
+    ta.style.height = Math.max(ta.scrollHeight, 42) + 'px';
+  }
+
+  function queueSave() {
+    setStatus('保存中…');
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 350);
+  }
+
+  async function saveNow() {
+    if (readonly) { setStatus('平板只读', false); return; }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { }
+    try {
+      var res = await fetch('/api/data', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(state)
+      });
+      if (!res.ok) throw new Error('bad status');
+      try { localStorage.removeItem(DIRTY_KEY); } catch (e) { }
+      clearTimeout(retryTimer);
+      retryTimer = null;
+      setStatus('已保存', false);
+    } catch (e) {
+      try { localStorage.setItem(DIRTY_KEY, '1'); } catch (_) { }
+      setStatus('已存本机（待同步）', true);
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(saveNow, 5000);
+    }
+  }
+
+  function selectDay(day, fromUser) {
+    current = day;
+    var chips = daysEl.querySelectorAll('.day-chip');
+    for (var i = 0; i < chips.length; i++) {
+      var d = Number(chips[i].dataset.day);
+      chips[i].classList.toggle('selected', d === day);
+    }
+    var active = daysEl.querySelector('.day-chip.selected');
+    if (active && typeof active.scrollIntoView === 'function') {
+      active.scrollIntoView({ behavior: fromUser ? 'smooth' : 'auto', block: 'nearest', inline: 'center' });
+    }
+    dateTitle.textContent = '日期：' + label(day);
+    thContent.textContent = '内容' + label(day);
+    renderRows();
+    renderLockUI(day);
+    reflectionEl.value = getReflection(day);
+    if (fromUser) { clearTimeout(saveTimer); saveNow(); }
+  }
+
+  function makeCell(field, placeholder, item, rowNumber) {
+    var ta = document.createElement('textarea');
+    ta.className = 'cell ' + (field === 'content' ? 'c-main' : 'c-note');
+    ta.rows = 1;
+    ta.value = item[field] || '';
+    ta.placeholder = placeholder;
+    ta.setAttribute('aria-label', '第' + rowNumber + '行' + placeholder);
+    ta.addEventListener('input', function () {
+      item[field] = ta.value;
+      autosize(ta);
+      queueSave();
+    });
+    ta.addEventListener('blur', function () {
+      if (ta.value !== (item[field] || '')) { item[field] = ta.value; queueSave(); }
+    });
+    return ta;
+  }
+
+  function renderRows() {
+    var arr = getRows(current);
+    var locked = isLocked(current);
+    rowsEl.innerHTML = '';
+    var nodes = [];
+    for (var i = 0; i < arr.length; i++) {
+      var item = arr[i];
+      var row = document.createElement('div');
+      row.className = 'row';
+      var no = document.createElement('div');
+      no.className = 'c-no';
+      no.textContent = String(i + 1);
+      var ta1 = makeCell('content', '计划做什么', item, i + 1);
+      var ta2 = makeCell('remark', '实际做了什么', item, i + 1);
+      if (locked) {
+        ta1.readOnly = true;
+        ta1.classList.add('locked');
+        ta1.setAttribute('aria-readonly', 'true');
+      }
+      if (readonly) {
+        ta1.readOnly = true;
+        ta2.readOnly = true;
+        ta1.classList.add('locked');
+        ta2.classList.add('locked');
+        ta1.setAttribute('aria-readonly', 'true');
+        ta2.setAttribute('aria-readonly', 'true');
+      }
+      row.appendChild(no);
+      row.appendChild(ta1);
+      row.appendChild(ta2);
+      rowsEl.appendChild(row);
+      nodes.push(ta1, ta2);
+    }
+    requestAnimationFrame(function () {
+      nodes.forEach(autosize);
+    });
+  }
+
+  function buildDays() {
+    var t = todayDay();
+    var frag = document.createDocumentFragment();
+    for (var i = 1; i <= N; i++) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'day-chip' + (i === t ? ' today' : '');
+      b.dataset.day = String(i);
+      b.innerHTML = '<b>' + i + '</b><span>' + shortDate(i) + '</span>';
+      b.addEventListener('click', function () {
+        selectDay(Number(this.dataset.day), true);
+      });
+      frag.appendChild(b);
+    }
+    daysEl.appendChild(frag);
+  }
+
+  async function pollData() {
+    if (!readonly || document.hidden) return;
+    try {
+      var res = await fetch('/api/data', { cache: 'no-store' });
+      if (!res.ok) return;
+      var data = await res.json();
+      var text = JSON.stringify(data);
+      if (text === lastDataText) return;
+      lastDataText = text;
+      state = (data && typeof data === 'object') ? data : {};
+      selectDay(current, false);
+      setStatus('已同步手机', false);
+    } catch (e) { }
+  }
+
+  async function load() {
+    try {
+      var metaRes = await fetch('/api/meta', { cache: 'no-store' });
+      if (metaRes.ok) {
+        var meta = await metaRes.json();
+        applyMeta(meta);
+        readonly = !!(meta && meta.role === 'tablet');
+      }
+    } catch (e) { }
+    if (readonly) {
+      subtitleEl.textContent += ' · 平板只读（同步手机）';
+      lockBtn.disabled = true;
+      addRowBtn.disabled = true;
+      reflectionEl.readOnly = true;
+    }
+    var localDirty = false;
+    try { localDirty = localStorage.getItem(DIRTY_KEY) === '1'; } catch (_) { }
+    try {
+      var res = await fetch('/api/data', { cache: 'no-store' });
+      if (!res.ok) throw new Error('bad status');
+      var data = await res.json();
+      var serverState = (data && typeof data === 'object' && !Array.isArray(data)) ? data : {};
+      var useLocal = false;
+      if (!readonly && localDirty) {
+        try {
+          var localState = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+          if (localState && typeof localState === 'object' && !Array.isArray(localState)) {
+            state = localState;
+            useLocal = true;
+          }
+        } catch (_) { }
+      }
+      if (!useLocal) {
+        state = serverState;
+        try { localStorage.removeItem(DIRTY_KEY); } catch (_) { }
+      }
+      lastDataText = JSON.stringify(serverState);
+      if (useLocal) {
+        setStatus('已存本机（待同步）', true);
+        setTimeout(saveNow, 200);
+      } else {
+        setStatus(readonly ? '已同步手机' : '已保存', false);
+      }
+    } catch (e) {
+      try { state = JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {}; } catch (_) { state = {}; }
+      setStatus('已存本机（待同步）', true);
+    }
+    var t = todayDay();
+    if (t) {
+      todayBadge.textContent = '今天 · 第 ' + t + ' 天';
+      todayBadge.addEventListener('click', function () { selectDay(t, true); });
+    } else {
+      todayBadge.textContent = '共 ' + N + ' 天';
+    }
+    buildDays();
+    selectDay(t || 1, false);
+    if (readonly) setInterval(pollData, 5000);
+  }
+
+  reflectionEl.addEventListener('input', function () {
+    if (readonly) return;
+    setReflection(current, reflectionEl.value);
+    queueSave();
+  });
+
+  lockBtn.addEventListener('click', function () {
+    if (readonly) return;
+    if (isLocked(current)) {
+      if (!window.confirm('要解锁并修改这一天的计划吗？')) return;
+      delete lockedMap()[String(current)];
+    } else {
+      lockedMap()[String(current)] = true;
+    }
+    renderRows();
+    renderLockUI(current);
+    clearTimeout(saveTimer);
+    saveNow();
+  });
+
+  addRowBtn.addEventListener('click', function () {
+    if (readonly || isLocked(current)) return;
+    var arr = getRows(current);
+    arr.push({ content: '', remark: '' });
+    renderRows();
+    setTimeout(function () {
+      var last = rowsEl.lastElementChild;
+      if (last) {
+        last.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        var ta = last.querySelector('textarea');
+        if (ta) ta.focus();
+      }
+    }, 30);
+    queueSave();
+  });
+
+  window.addEventListener('resize', function () {
+    var tas = rowsEl.querySelectorAll('textarea');
+    for (var i = 0; i < tas.length; i++) autosize(tas[i]);
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>
