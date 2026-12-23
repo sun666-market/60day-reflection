@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f13">
+<title>60 天反思</title>
+<style>
+  :root { --bg: #0d0f13; --panel: #151920; --panel-2: #1b2029; --line: #2a3240; --line-soft: #202733;
+    --text: #e8ebf0; --muted: #8e99aa; --accent: #3b82f6; --accent-soft: rgba(59, 130, 246, .18); }
+  * { -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+  body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    min-height: 100vh; padding-bottom: calc(env(safe-area-inset-bottom) + 24px); }
+  .top { position: sticky; top: 0; z-index: 20; background: rgba(13, 15, 19, .97); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line-soft); padding: calc(env(safe-area-inset-top) + 12px) 14px 6px; }
+  .top-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  h1 { margin: 0; font-size: 22px; letter-spacing: .5px; font-weight: 700; }
+  .sub { margin-top: 3px; font-size: 12px; color: var(--muted); }
+  .today-badge { flex: 0 0 auto; border: 1px solid #2c3b52; background: var(--accent-soft); color: #bfdbfe;
+    padding: 7px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .play-status { display: flex; align-items: center; gap: 9px; margin-top: 10px; padding: 8px 10px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--panel); }
+  .play-status.allowed { border-color: rgba(74, 222, 128, .35); background: rgba(74, 222, 128, .08); }
+  .play-status.blocked { border-color: rgba(248, 113, 113, .28); background: rgba(248, 113, 113, .06); }
+  .play-status.unknown { opacity: .8; }
+  .ps-dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: #64748b; }
+  .play-status.allowed .ps-dot { background: #4ade80; box-shadow: 0 0 8px rgba(74, 222, 128, .7); }
+  .play-status.blocked .ps-dot { background: #f87171; }
+  .ps-main { flex: 1 1 auto; min-width: 0; }
+  .ps-title { font-size: 13px; font-weight: 700; line-height: 1.3; color: #e8ebf0; }
+  .play-status.allowed .ps-title { color: #86efac; }
+  .play-status.blocked .ps-title { color: #fca5a5; }
+  .ps-sub { margin-top: 2px; font-size: 11px; color: var(--muted); line-height: 1.35; }
+  .ps-quota { flex: 0 0 auto; text-align: right; font-size: 10.5px; color: var(--muted); line-height: 1.3; white-space: nowrap; }
+  .ps-quota b { display: block; margin-top: 2px; font-size: 13px; color: #cbd5e1; }
+  .days { display: flex; gap: 7px; overflow-x: auto; padding: 12px 0 8px; scrollbar-width: none; -ms-overflow-style: none; }
+  .days::-webkit-scrollbar { display: none; }
+  .day-chip { flex: 0 0 auto; width: 48px; height: 48px; padding: 0; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--muted); display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 1px; font-family: inherit; position: relative; }
+  .day-chip b { font-size: 15px; line-height: 1.1; color: #cbd5e1; font-weight: 700; }
+  .day-chip span { font-size: 9px; line-height: 1.1; opacity: .85; }
+  .day-chip.selected { background: var(--accent); border-color: var(--accent); box-shadow: 0 4px 14px rgba(59, 130, 246, .3); }
+  .day-chip.selected b, .day-chip.selected span { color: #fff; }
+  .day-chip.today:not(.selected)::after { content: ""; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px;
+    border-radius: 50%; background: #60a5fa; }
+  main { padding: 12px 10px 0; }
+  .sheet { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
+  .date-title { padding: 16px 12px; text-align: center; font-size: 20px; font-weight: 700;
+    background: linear-gradient(135deg, #2b3240, #1d222c); border-bottom: 1px solid var(--line); letter-spacing: 1px; }
+  .today-hint { margin: 10px 12px 0; padding: 9px 11px; border-radius: 10px; background: rgba(251, 191, 36, .1);
+    border: 1px solid rgba(251, 191, 36, .35); color: #fbbf24; font-size: 12px; line-height: 1.5; }
+  .lock-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px;
+    border-bottom: 1px solid var(--line-soft); background: #11161d; }
+  .lock-btn { flex: 0 0 auto; padding: 9px 14px; border-radius: 10px; border: 1px solid #2c3b52; background: var(--accent);
+    color: #fff; font-family: inherit; font-size: 13px; font-weight: 700; }
+  .lock-btn.locked { background: #1b2432; color: #9fb3cc; border-color: #33465f; }
+  .lock-hint { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+  .add-row:disabled { opacity: .4; pointer-events: none; }
+  .cell.locked { color: #aeb8c8; background: rgba(255, 255, 255, .02); }
+  .thead, .row { display: grid; grid-template-columns: 46px minmax(0, 1.16fr) minmax(0, .84fr); }
+  .thead > div:first-child { white-space: nowrap; padding-left: 0; padding-right: 0; font-size: 12px; }
+  .thead { background: #10141b; color: #aeb9c9; font-size: 13px; font-weight: 600; border-bottom: 1px solid var(--line); }
+  .thead > div { padding: 10px 6px; text-align: center; border-right: 1px solid var(--line-soft); }
+  .thead > div:last-child { border-right: 0; }
+  .row { border-bottom: 1px solid var(--line-soft); }
+  .row:last-child { border-bottom: 0; }
+  .row:nth-child(even) { background: rgba(255, 255, 255, .018); }
+  .c-no { display: flex; align-items: flex-start; justify-content: center; padding-top: 11px; font-size: 13px;
+    color: #93a1b5; font-weight: 600; border-right: 1px solid var(--line-soft); }
+  .cell { display: block; width: 100%; box-sizing: border-box; border: 0; outline: 0; resize: none; overflow: hidden;
+    background: transparent; color: var(--text); font-family: inherit; font-size: 15px; line-height: 1.45;
+    padding: 10px 9px; min-height: 42px; height: 42px; border-right: 1px solid var(--line-soft); }
+  .cell:last-child { border-right: 0; }
+  .cell::placeholder { color: #4c586a; }
+  .cell:focus { background: rgba(59, 130, 246, .08); }
+  .reflect-box { border-top: 1px solid var(--line); padding: 12px 12px 14px; background: rgba(255, 255, 255, .012); }
+  .reflect-title { font-size: 14px; font-weight: 700; color: #cbd5e1; margin-bottom: 8px; }
+  .reflect-input { display: block; width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--panel-2); color: var(--text); font-family: inherit; font-size: 15px; line-height: 1.6;
+    padding: 11px 12px; min-height: 140px; resize: vertical; outline: 0; }
+  .reflect-input::placeholder { color: #4c586a; }
+  .reflect-input:focus { border-color: var(--accent); background: rgba(59, 130, 246, .08); }
+  .add-row { display: block; width: calc(100% - 20px); margin: 12px 10px 0; padding: 12px; border-radius: 12px;
+    border: 1px dashed #3a475b; background: rgba(21, 25, 32, .6); color: #9fc3ff; font-family: inherit;
+    font-size: 14px; font-weight: 600; }
+  .add-row:active { background: rgba(59, 130, 246, .15); }
+  .footer-tip { text-align: center; color: #6e7b8f; font-size: 11.5px; line-height: 1.6; padding: 14px 12px 4px; }
+  #saveState { color: #7dd3fc; }
+  #saveState.warn { color: #fbbf24; }
+  .lock-btn:disabled, .add-row:disabled { opacity: .45; }
+  .cell[readonly], .reflect-input[readonly] { opacity: .85; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-row">
+    <div>
+      <h1>60 天反思</h1>
+      <div class="sub" id="subtitle">2026.12.18 – 2027.02.15 · 每天一页</div>
+    </div>
+    <button class="today-badge" id="todayBadge" type="button">今天</button>
+  </div>
+  <div class="play-status unknown" id="playStatus" aria-live="polite">
+    <span class="ps-dot"></span>
+    <div class="ps-main">
+      <div class="ps-title" id="psTitle">正在读取当前状态…</div>
+      <div class="ps-sub" id="psSub"></div>
+    </div>
+    <div class="ps-quota" id="psQuota"></div>
+  </div>
+  <nav class="days" id="days" aria-label="选择日期"></nav>
+</header>
+<main>
+  <section class="sheet">
+    <div class="date-title" id="dateTitle">日期：12.18</div>
+    <div class="today-hint" id="todayHint" hidden>今天这页还没填计划：写「时间 任务/休息」，没写「休息」的时段会被禁用。</div>
+    <div class="lock-bar">
+      <button class="lock-btn" id="lockBtn" type="button">启动计划</button>
+      <span class="lock-hint" id="lockHint">启动后「计划做什么」不能修改</span>
+    </div>
+    <div class="thead">
+      <div>序号</div>
+      <div id="thContent">内容12.18</div>
+      <div>备注</div>
+    </div>
+    <div id="rows"></div>
+    <div class="reflect-box">
+      <div class="reflect-title">每日反思</div>
+      <textarea class="reflect-input" id="reflection" placeholder="写今天的反思…"></textarea>
+    </div>
+  </section>
+  <button class="add-row" id="addRow" type="button">＋ 加一行</button>
+  <div class="footer-tip">内容写「时间 任务」会自动到点提醒，例：14:00 数学作业<br>电脑 Obsidian「每日主线」里带时间的任务也会同步提醒<br>备注 = 实际做了什么 · 下面空白处写每日反思 · 改动自动保存 · <span id="saveState">已保存</span></div>
+</main>
+<script>
+(function () {
+  'use strict';
+
+  var START_Y = 2026, START_M = 11, START_D = 18;
+  var N = 60;
+  var MIN_ROWS = 12;
+  var state = {};
+  var current = 1;
+  var saveTimer = null;
+  var readonly = false;
+  var loaded = false;
+  var saving = false;
+  var saveVersion = 0;
+  var lastDataText = '';
+  // 每次启动随机生成的本地服务令牌，仅通过 App 加载 URL 的 #token= 片段传入页面
+  var API_TOKEN = '';
+  try {
+    var tm = /(?:^|[#&])token=([^&]+)/.exec(location.hash || '');
+    if (tm) API_TOKEN = decodeURIComponent(tm[1]);
+  } catch (e) { }
+
+  function $(id) { return document.getElementById(id); }
+  var daysEl = $('days'), rowsEl = $('rows'), dateTitle = $('dateTitle'), thContent = $('thContent');
+  var todayBadge = $('todayBadge'), saveState = $('saveState'), reflectionEl = $('reflection');
+  var lockBtn = $('lockBtn'), lockHint = $('lockHint'), addRowBtn = $('addRow');
+  var subtitleEl = $('subtitle'), todayHint = $('todayHint'), playStatus = $('playStatus');
+  var psTitle = $('psTitle'), psSub = $('psSub'), psQuota = $('psQuota');
+  var lastStatus = null;
+  var statusFails = 0;
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function dateFor(day) { return new Date(START_Y, START_M, START_D + day - 1); }
+  function label(day) {
+    var d = dateFor(day);
+    return (d.getMonth() + 1) + '.' + pad2(d.getDate());
+  }
+  function shortDate(day) {
+    var d = dateFor(day);
+    return (d.getMonth() + 1) + '.' + d.getDate();
+  }
+  function todayDay() {
+    var now = new Date();
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var diff = Math.round((today - new Date(START_Y, START_M, START_D)) / 86400000) + 1;
+    return (diff >= 1 && diff <= N) ? diff : null;
+  }
+  function todayKey() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function applyConfig(cfg) {
+    if (!cfg || typeof cfg !== 'object') return;
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(cfg.start || ''));
+    if (m) {
+      START_Y = Number(m[1]);
+      START_M = Number(m[2]) - 1;
+      START_D = Number(m[3]);
+    }
+    var days = Number(cfg.days);
+    if (Math.floor(days) === days && days >= 1 && days <= 366) N = days;
+    // 本地缓存按周期（起始日 + 天数）隔离，换新周期时旧缓存不会覆盖服务器数据
+    LS_PREFIX = 'reflect30:' + START_Y + '-' + pad2(START_M + 1) + '-' + pad2(START_D) + ':' + N + ':';
+    if (subtitleEl) {
+      subtitleEl.textContent = fmtYmd(dateFor(1)) + ' – ' + fmtYmd(dateFor(N)) + ' · 每天一页';
+    }
+  }
+  function fmtYmd(d) {
+    return d.getFullYear() + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate());
+  }
+  var LS_PREFIX = 'reflect30:2026-12-18:60:';
+  function lsKey(k) { return LS_PREFIX + k; }
+  function lsGet(k) { try { return localStorage.getItem(lsKey(k)); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(lsKey(k), v); } catch (e) { } }
+  function lsDel(k) { try { localStorage.removeItem(lsKey(k)); } catch (e) { } }
+
+  function hasPlanContent(day) {
+    var arr = Array.isArray(state[String(day)]) ? state[String(day)] : [];
+    for (var i = 0; i < arr.length; i++) {
+      if (String(arr[i].content || '').trim() || String(arr[i].remark || '').trim()) return true;
+    }
+    return false;
+  }
+
+  function updateTodayHint() {
+    var t = todayDay();
+    var show = !readonly && loaded && !!t && current === t && !hasPlanContent(t);
+    todayHint.hidden = !show;
+  }
+
+  function setStatus(text, warn) {
+    saveState.textContent = text;
+    saveState.className = warn ? 'warn' : '';
+  }
+
+  function fmtDur(sec) {
+    var m = Math.max(0, Math.ceil((Number(sec) || 0) / 60));
+    if (m >= 60) {
+      var h = Math.floor(m / 60), r = m % 60;
+      return h + ' 小时' + (r ? ' ' + r + ' 分' : '');
+    }
+    return m + ' 分钟';
+  }
+
+  function renderPlayStatus(st) {
+    lastStatus = st;
+    statusFails = 0;
+    playStatus.classList.remove('allowed', 'blocked', 'unknown');
+    playStatus.classList.add(st.in_rest ? 'allowed' : 'blocked');
+    psTitle.textContent = st.in_rest ? '现在可以玩' : '现在不能玩';
+    if (st.in_rest) {
+      psSub.textContent = '本次休息到 ' + st.current_end + (st.current_end_next_day ? '（次日）' : '') +
+        ' · 还剩 ' + fmtDur(st.rest_left_sec);
+    } else if (st.next_start) {
+      psSub.textContent = '距下次休息 ' + fmtDur(st.wait_sec) + '（' + st.next_start + '–' +
+        st.next_end + (st.next_end_next_day ? '（次日）' : '') + '）';
+    } else {
+      psSub.textContent = (!st.windows || !st.windows.length) ?
+        '今天计划里还没写「休息」时段' : '今天没有更多休息时段了';
+    }
+    psQuota.innerHTML = '今日剩余休息<b>' + (Number(st.remaining_min) || 0) + ' 分钟</b>';
+  }
+
+  function renderStatusUnknown() {
+    lastStatus = null;
+    playStatus.classList.remove('allowed', 'blocked');
+    playStatus.classList.add('unknown');
+    psTitle.textContent = '当前状态暂时获取不到';
+    psSub.textContent = '稍后自动重试';
+    psQuota.innerHTML = '';
+  }
+
+  async function refreshStatus() {
+    try {
+      var res = await fetchTimeout('/api/status', { cache: 'no-store' }, 4000);
+      if (!res.ok) throw new Error('bad status');
+      var st = await res.json();
+      if (!st || !st.ok) throw new Error('bad payload');
+      renderPlayStatus(st);
+    } catch (e) {
+      statusFails++;
+      if (!lastStatus || statusFails >= 2) renderStatusUnknown();
+    }
+  }
+
+  function getRows(day) {
+    var key = String(day);
+    if (!Array.isArray(state[key])) state[key] = [];
+    var arr = state[key];
+    while (arr.length < MIN_ROWS) arr.push({ content: '', remark: '' });
+    return arr;
+  }
+
+  function reflectMap() {
+    if (!state._reflect || typeof state._reflect !== 'object' || Array.isArray(state._reflect)) state._reflect = {};
+    return state._reflect;
+  }
+  function getReflection(day) {
+    var v = reflectMap()[String(day)];
+    return typeof v === 'string' ? v : '';
+  }
+  function setReflection(day, value) {
+    reflectMap()[String(day)] = value;
+  }
+  function lockedMap() {
+    if (!state._locked || typeof state._locked !== 'object' || Array.isArray(state._locked)) state._locked = {};
+    return state._locked;
+  }
+  function isLocked(day) {
+    return !!lockedMap()[String(day)];
+  }
+  function renderLockUI(day) {
+    var locked = isLocked(day);
+    lockBtn.textContent = locked ? '已启动 · 计划已锁' : '启动计划';
+    lockBtn.classList.toggle('locked', locked);
+    if (readonly) {
+      lockBtn.disabled = true;
+      addRowBtn.disabled = true;
+      lockHint.textContent = '平板只读，自动同步手机；修改请到手机';
+      return;
+    }
+    if (!loaded) {
+      lockBtn.disabled = true;
+      addRowBtn.disabled = true;
+      lockHint.textContent = '还没连上服务器，稍等一下…';
+      return;
+    }
+    if (locked) {
+      lockBtn.disabled = true;
+      addRowBtn.disabled = true;
+      lockHint.textContent = '「计划做什么」已永久锁定，不能修改；实际和反思仍可修改';
+      return;
+    }
+    lockBtn.disabled = false;
+    lockHint.textContent = '点「启动计划」后「计划做什么」永久锁定，不能修改';
+    addRowBtn.disabled = false;
+  }
+
+  function autosize(ta) {
+    ta.style.height = 'auto';
+    ta.style.height = Math.max(ta.scrollHeight, 42) + 'px';
+  }
+
+  async function fetchTimeout(url, opts, ms) {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, ms || 6000);
+    try {
+      var o = Object.assign({}, opts || {});
+      var headers = Object.assign({}, o.headers || {});
+      if (API_TOKEN) headers['X-Reflection-Token'] = API_TOKEN;
+      o.headers = headers;
+      o.signal = ctrl.signal;
+      return await fetch(url, o);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function persistLocal() {
+    lsSet('data', JSON.stringify(state));
+    lsSet('pending', '1');
+  }
+  function clearPending() { lsDel('pending'); }
+
+  function queueSave() {
+    if (readonly || !loaded) return;
+    saveVersion++;
+    persistLocal();
+    setStatus('保存中…', false);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 350);
+  }
+
+  async function saveNow() {
+    if (readonly) { setStatus('平板只读', false); return; }
+    if (!loaded) { setStatus('还没连上服务器，稍等…', true); return; }
+    clearTimeout(saveTimer);
+    if (saving) return;
+    saving = true;
+    var myVersion = saveVersion;
+    var body = JSON.stringify(state);
+    persistLocal();
+    try {
+      var res = await fetchTimeout('/api/data', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body
+      }, 8000);
+      if (res.status === 409) {
+        clearTimeout(saveTimer);
+        lsDel('pending');
+        setStatus('计划已锁定，正在恢复服务器内容…', true);
+        try {
+          var r2 = await fetchTimeout('/api/data', { cache: 'no-store' }, 5000);
+          if (r2.ok) {
+            var data2 = await r2.json();
+            state = (data2 && typeof data2 === 'object') ? data2 : {};
+            lastDataText = JSON.stringify(state);
+            lsSet('data', JSON.stringify(state));
+            selectDay(current, false);
+            setStatus('已恢复锁定内容', false);
+          }
+        } catch (e2) { }
+        return;
+      }
+      if (!res.ok) throw new Error('bad status');
+      if (saveVersion === myVersion) {
+        clearPending();
+        setStatus('已保存', false);
+        setTimeout(refreshStatus, 150);
+      } else {
+        setStatus('保存中…', false);
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveNow, 50);
+      }
+    } catch (e) {
+      setStatus('已存本机，正在重试…', true);
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveNow, 3000);
+    } finally {
+      saving = false;
+    }
+  }
+
+  function selectDay(day, fromUser) {
+    current = day;
+    var chips = daysEl.querySelectorAll('.day-chip');
+    for (var i = 0; i < chips.length; i++) {
+      var d = Number(chips[i].dataset.day);
+      chips[i].classList.toggle('selected', d === day);
+    }
+    var active = daysEl.querySelector('.day-chip.selected');
+    if (active && typeof active.scrollIntoView === 'function') {
+      active.scrollIntoView({ behavior: fromUser ? 'smooth' : 'auto', block: 'nearest', inline: 'center' });
+    }
+    dateTitle.textContent = '日期：' + label(day);
+    thContent.textContent = '内容' + label(day);
+    renderRows();
+    renderLockUI(day);
+    reflectionEl.value = getReflection(day);
+    if (fromUser) {
+      lsSet('day', String(day));
+      lsSet('day_on', todayKey());
+    }
+    updateTodayHint();
+  }
+
+  function makeCell(field, placeholder, item, rowNumber) {
+    var ta = document.createElement('textarea');
+    ta.className = 'cell ' + (field === 'content' ? 'c-main' : 'c-note');
+    ta.rows = 1;
+    ta.value = item[field] || '';
+    ta.placeholder = placeholder;
+    ta.setAttribute('aria-label', '第' + rowNumber + '行' + placeholder);
+    ta.addEventListener('input', function () {
+      item[field] = ta.value;
+      autosize(ta);
+      queueSave();
+      updateTodayHint();
+    });
+    ta.addEventListener('blur', function () {
+      if (ta.value !== (item[field] || '')) { item[field] = ta.value; queueSave(); }
+      updateTodayHint();
+    });
+    return ta;
+  }
+
+  function renderRows() {
+    var arr = getRows(current);
+    var locked = isLocked(current);
+    rowsEl.innerHTML = '';
+    var nodes = [];
+    for (var i = 0; i < arr.length; i++) {
+      var item = arr[i];
+      var row = document.createElement('div');
+      row.className = 'row';
+      var no = document.createElement('div');
+      no.className = 'c-no';
+      no.textContent = String(i + 1);
+      var ta1 = makeCell('content', '计划做什么', item, i + 1);
+      var ta2 = makeCell('remark', '实际做了什么', item, i + 1);
+      [ta1, ta2].forEach(function (ta, idx) {
+        if ((idx === 0 && locked) || readonly || !loaded) {
+          ta.readOnly = true;
+          ta.classList.add('locked');
+          ta.setAttribute('aria-readonly', 'true');
+        }
+      });
+      row.appendChild(no);
+      row.appendChild(ta1);
+      row.appendChild(ta2);
+      rowsEl.appendChild(row);
+      nodes.push(ta1, ta2);
+    }
+    requestAnimationFrame(function () {
+      nodes.forEach(autosize);
+    });
+  }
+
+  function buildDays() {
+    var t = todayDay();
+    var frag = document.createDocumentFragment();
+    for (var i = 1; i <= N; i++) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'day-chip' + (i === t ? ' today' : '');
+      b.dataset.day = String(i);
+      b.innerHTML = '<b>' + i + '</b><span>' + shortDate(i) + '</span>';
+      b.addEventListener('click', function () {
+        selectDay(Number(this.dataset.day), true);
+      });
+      frag.appendChild(b);
+    }
+    daysEl.appendChild(frag);
+  }
+
+  async function pollData() {
+    if (!readonly || document.hidden) return;
+    try {
+      var res = await fetchTimeout('/api/data', { cache: 'no-store' }, 4000);
+      if (!res.ok) return;
+      var data = await res.json();
+      var text = JSON.stringify(data);
+      if (text === lastDataText) return;
+      lastDataText = text;
+      state = (data && typeof data === 'object') ? data : {};
+      selectDay(current, false);
+      setStatus('已同步手机', false);
+    } catch (e) { }
+  }
+
+  function countFilled(obj) {
+    if (!obj || typeof obj !== 'object') return 0;
+    var n = 0;
+    Object.keys(obj).forEach(function (k) {
+      if (k === '_reflect') {
+        if (obj[k] && typeof obj[k] === 'object') {
+          Object.keys(obj[k]).forEach(function (d) { if (String(obj[k][d] || '').trim()) n++; });
+        }
+        return;
+      }
+      if (k.charAt(0) === '_' || !Array.isArray(obj[k])) return;
+      obj[k].forEach(function (item) {
+        if (item && typeof item === 'object') {
+          if (String(item.content || '').trim()) n++;
+          if (String(item.remark || '').trim()) n++;
+        }
+      });
+    });
+    return n;
+  }
+
+  async function retryLoad() {
+    if (readonly) return;
+    try {
+      var res = await fetchTimeout('/api/data', { cache: 'no-store' }, 5000);
+      if (!res.ok) throw new Error('bad status');
+      var data = await res.json();
+      state = (data && typeof data === 'object') ? data : {};
+      lastDataText = JSON.stringify(state);
+      loaded = true;
+      lsSet('data', JSON.stringify(state));
+      setStatus('已保存', false);
+      reflectionEl.readOnly = false;
+      selectDay(current, false);
+    } catch (e) {
+      setStatus('服务器未连接，重试中…', true);
+      setTimeout(retryLoad, 3000);
+    }
+  }
+
+  async function load() {
+    var pendingLocal = false;
+    var recoverLocal = false;
+    var localState = null;
+    try {
+      var cfgRes = await fetchTimeout('/api/config', { cache: 'no-store' }, 4000);
+      if (cfgRes.ok) {
+        var cfg = await cfgRes.json();
+        applyConfig(cfg);
+      }
+    } catch (e) { }
+    try {
+      pendingLocal = lsGet('pending') === '1';
+      var rawLocal = lsGet('data');
+      if (rawLocal) localState = JSON.parse(rawLocal);
+    } catch (e) { }
+    if (localState && typeof localState !== 'object') localState = null;
+    try {
+      var roleRes = await fetchTimeout('/api/role', { cache: 'no-store' }, 4000);
+      if (roleRes.ok) {
+        var roleData = await roleRes.json();
+        readonly = !!(roleData && roleData.role === 'tablet');
+      }
+    } catch (e) { }
+    if (readonly) {
+      subtitleEl.textContent += ' · 平板只读（同步手机）';
+      lockBtn.disabled = true;
+      addRowBtn.disabled = true;
+      reflectionEl.readOnly = true;
+    }
+    try {
+      var res = await fetchTimeout('/api/data', { cache: 'no-store' }, 5000);
+      if (!res.ok) throw new Error('bad status');
+      var data = await res.json();
+      var serverState = (data && typeof data === 'object') ? data : {};
+      var serveText = JSON.stringify(serverState);
+      var localDiff = !!localState && JSON.stringify(localState) !== serveText;
+      if (pendingLocal && localState && !readonly) {
+        // 本机有上次没来得及上传成功的修改，先恢复本机内容并重试上传，绝不能被服务器旧数据盖掉
+        state = localState;
+        loaded = true;
+      } else if (localDiff && !readonly && countFilled(localState) > countFilled(serverState)) {
+        // 旧版页面保存失败时只在 localStorage 留了新内容（没写 pending 标记）；本机内容更多则恢复并补传
+        state = localState;
+        loaded = true;
+        recoverLocal = true;
+        lsSet('recovered_server', serveText);
+      } else {
+        if (localDiff) lsSet('oldlocal', JSON.stringify(localState));
+        state = serverState;
+        loaded = true;
+        lsSet('data', JSON.stringify(state));
+        lsDel('pending');
+      }
+      lastDataText = JSON.stringify(data);
+      setStatus(readonly ? '已同步手机' : '已保存', false);
+    } catch (e) {
+      if (localState) {
+        state = localState;
+        loaded = true;
+        setStatus(pendingLocal ? '服务器未连接，稍后重试上传…' : '已存本机', true);
+      } else {
+        state = {};
+        loaded = false;
+        setStatus('服务器未连接，重试中…', true);
+      }
+    }
+    if (!readonly) reflectionEl.readOnly = !loaded;
+    var t = todayDay();
+    if (t) {
+      todayBadge.textContent = '今天 · 第 ' + t + ' 天';
+      todayBadge.addEventListener('click', function () { selectDay(t, true); });
+    } else {
+      todayBadge.textContent = '共 ' + N + ' 天';
+    }
+    buildDays();
+    var day = t || 1;
+    var savedDay = parseInt(lsGet('day'), 10);
+    if (savedDay && savedDay >= 1 && savedDay <= N && (!t || lsGet('day_on') === todayKey())) day = savedDay;
+    selectDay(day, false);
+    refreshStatus();
+    setInterval(refreshStatus, 10000);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) refreshStatus();
+    });
+    if (readonly) setInterval(pollData, 5000);
+    else if (!loaded) setTimeout(retryLoad, 3000);
+    else if ((pendingLocal || recoverLocal) && localState) {
+      saveVersion++;
+      persistLocal();
+      setStatus(recoverLocal ? '发现本机有未上传的修改，正在补传…' : '正在补传上次的修改…', true);
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveNow, 100);
+    }
+  }
+
+  reflectionEl.addEventListener('input', function () {
+    if (readonly || !loaded) return;
+    setReflection(current, reflectionEl.value);
+    queueSave();
+  });
+
+  lockBtn.addEventListener('click', function () {
+    if (readonly || !loaded || isLocked(current)) return;
+    if (!window.confirm('启动后「计划做什么」将永久锁定，不能再修改。确定吗？')) return;
+    lockedMap()[String(current)] = true;
+    renderRows();
+    renderLockUI(current);
+    queueSave();
+  });
+
+  addRowBtn.addEventListener('click', function () {
+    if (readonly || isLocked(current)) return;
+    var arr = getRows(current);
+    arr.push({ content: '', remark: '' });
+    renderRows();
+    setTimeout(function () {
+      var last = rowsEl.lastElementChild;
+      if (last) {
+        last.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        var ta = last.querySelector('textarea');
+        if (ta) ta.focus();
+      }
+    }, 30);
+    queueSave();
+  });
+
+  window.addEventListener('resize', function () {
+    var tas = rowsEl.querySelectorAll('textarea');
+    for (var i = 0; i < tas.length; i++) autosize(tas[i]);
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

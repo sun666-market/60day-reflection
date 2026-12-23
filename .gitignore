@@ -18,6 +18,13 @@ weekly/
 *.log
 *.pid
 
+# Android 构建中间产物与本地签名
+android/build/
+android/.gradle/
+android/local.properties
+*.jks
+*.keystore
+
 # 临时与备份
 *.tmp
 *.bak
@@ -47,3 +54,6 @@ Thumbs.db
 desktop.ini
 .idea/
 .vscode/
+
+# apksigner 生成的 v4 签名附属文件
+*.idsig
