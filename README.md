@@ -2,7 +2,7 @@
 
 手机/平板本地运行的复盘网页 + 到点提醒 + 娱乐应用拦截 + 同步 Obsidian 日记 / 周复盘 / 周备份。全部数据留在自己设备上，不联云。
 
-> **独立 Android APK（推荐，无需 Termux/Shizuku）**：`android/dist/reflection60-v1.0.apk`，包含内置 60 天反思网页 + 普通权限软拦截专注守护。安装、授权、构建与限制见 [android/README.md](android/README.md)。下面的 Termux 安装方式保留给旧的同步/电脑端方案。
+> **独立 Android APK（推荐，无需 Termux/Shizuku）**：可直接到 [Releases](https://github.com/sun666-market/60day-reflection/releases/latest) 下载 `reflection60-v1.0.apk`（仓库内路径 `android/dist/reflection60-v1.0.apk`），包含内置 60 天反思网页 + 普通权限软拦截专注守护。安装、授权、构建与限制见 [android/README.md](android/README.md)。下面的 Termux 安装方式保留给旧的同步/电脑端方案。
 
 ## 功能
 
@@ -85,4 +85,4 @@ nano ~/60day-reflection/config.ini    # 填 [pc] 路径和 [ssh] 主机别名
 
 ## 许可
 
-个人私有项目，保留所有权利；未经作者许可请勿分发。
+可自由下载用于个人学习/自用，禁止商业转售。
