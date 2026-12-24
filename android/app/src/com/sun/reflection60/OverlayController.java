@@ -137,7 +137,7 @@ public final class OverlayController {
         box.addView(blockStats, lp);
 
         TextView hint = new TextView(ctx);
-        hint.setText("这是普通权限的软拦截，不是系统冻结。按返回键不会关闭，点下面按钮回到桌面或打开 60 天反思。");
+        hint.setText("这是普通权限的软拦截，不是系统冻结。按返回键不会关闭，点下面按钮回到桌面或打开 14 天反思。");
         hint.setTextColor(0xFF7C8BA1);
         hint.setTextSize(12);
         hint.setLineSpacing(dp(3), 1f);
@@ -175,7 +175,7 @@ public final class OverlayController {
             blockJump.setVisibility(View.GONE);
         }
 
-        TextView reflectBtn = textButton("打开 60 天反思", 0x00000000, 0xFF93C5FD, 0xFF33465F);
+        TextView reflectBtn = textButton("打开 14 天反思", 0x00000000, 0xFF93C5FD, 0xFF33465F);
         reflectBtn.setOnClickListener(v -> {
             hideNow();
             try {

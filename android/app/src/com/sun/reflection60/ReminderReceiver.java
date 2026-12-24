@@ -30,7 +30,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
         if (nm != null) {
             NotificationChannel ch = new NotificationChannel(CHANNEL_REMINDERS, "定时提醒",
                     NotificationManager.IMPORTANCE_HIGH);
-            ch.setDescription("60 天反思的早读、午睡、填表等定时提醒");
+            ch.setDescription("14 天反思的早读、午睡、填表等定时提醒");
             ch.enableVibration(true);
             nm.createNotificationChannel(ch);
             Intent open = new Intent(context, MainActivity.class);
@@ -39,7 +39,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             Notification n = new Notification.Builder(context, CHANNEL_REMINDERS)
                     .setSmallIcon(R.drawable.ic_stat_guard)
-                    .setContentTitle("60 天反思 · " + hm)
+                    .setContentTitle("14 天反思 · " + hm)
                     .setContentText(text)
                     .setStyle(new Notification.BigTextStyle().bigText(text))
                     .setContentIntent(pi)

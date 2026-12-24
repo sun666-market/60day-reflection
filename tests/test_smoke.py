@@ -30,7 +30,7 @@ def make_config(tmp, role, port, extra=""):
     text = f"""[general]
 start_date = 2026-12-18
 days = 60
-title = 60 天反思
+title = 14 天反思
 
 [server]
 role = {role}
@@ -107,23 +107,107 @@ def test_api(tmp):
     phone_tmp.mkdir()
     port = free_port()
     cfg = setup_install(phone_tmp, "phone", port)
+    from datetime import date, timedelta
+    today = date.today().isoformat()
     srv = start_server(phone_tmp, cfg, port)
     try:
         code, body = http(f"http://127.0.0.1:{port}/api/role")
         assert code == 200 and json.loads(body)["role"] == "phone", body
         code, body = http(f"http://127.0.0.1:{port}/api/meta")
         meta = json.loads(body)
-        assert meta["title"] == "60 天反思" and meta["start_date"] == "2026-12-18" and meta["days"] == 60, meta
-        payload = json.dumps({"1": [{"content": "14:00 测试任务", "remark": ""}]}).encode()
+        assert meta["title"] == "14 天反思" and meta["start_date"] == today and meta["days"] == 14, meta
+        assert meta["round"] == 1 and meta["role"] == "phone", meta
+        assert meta["history_count"] == 0 and meta["has_history"] is False, meta
+        # 过期/伪造的 _round 保存必须被拒绝（409 round_changed），且不能改动服务端数据
+        bad_payload = json.dumps({
+            "1": [{"content": "14:00 测试任务", "remark": ""}],
+            "_round": {"no": 99, "start": "2020-01-01", "days": 1},
+            "_history": [{"no": 77}],
+        }).encode()
+        code, body = http(f"http://127.0.0.1:{port}/api/data", bad_payload)
+        assert code == 409 and json.loads(body)["error"] == "round_changed", (code, body)
+        # 缺少 _round 的保存同样拒绝，避免未加载/旧版页面整轮覆盖新数据
+        code, body = http(f"http://127.0.0.1:{port}/api/data",
+                          json.dumps({"1": [{"content": "无轮次", "remark": ""}]}).encode())
+        assert code == 409 and json.loads(body)["error"] == "round_changed", (code, body)
+        # 缺少 _round 或旧 _round 的开始下一轮请求拒绝
+        code, body = http(f"http://127.0.0.1:{port}/api/round/next", b"{}")
+        assert code == 409 and json.loads(body)["error"] == "round_changed", (code, body)
+        code, body = http(f"http://127.0.0.1:{port}/api/data")
+        assert "1" not in json.loads(body), body
+        # _round 与当前轮一致时接受保存；客户端带来的 _history 仍必须被服务端忽略
+        payload = json.dumps({
+            "1": [{"content": "14:00 测试任务", "remark": ""}],
+            "_round": {"no": 1, "start": today, "days": 14},
+            "_history": [{"no": 77}],
+        }).encode()
         code, body = http(f"http://127.0.0.1:{port}/api/data", payload)
         assert code == 200, (code, body)
         code, body = http(f"http://127.0.0.1:{port}/api/data")
-        assert json.loads(body)["1"][0]["content"] == "14:00 测试任务"
+        state = json.loads(body)
+        assert state["1"][0]["content"] == "14:00 测试任务"
+        assert state["_round"] == {"no": 1, "start": today, "days": 14}, state.get("_round")
+        assert "_history" not in state, state.get("_history")
         # 非法 JSON / 非对象返回 400
         code, _ = http(f"http://127.0.0.1:{port}/api/data", b"not-json")
         assert code == 400, code
         code, _ = http(f"http://127.0.0.1:{port}/api/data", b"[]")
         assert code == 400, code
+        # 填写反思/锁定后开始下一轮：当前轮归档、新一轮从今天算第 1 天
+        r1 = {"no": 1, "start": today, "days": 14}
+        payload2 = json.dumps({
+            "1": [{"content": "14:00 测试任务", "remark": "做完"}],
+            "_reflect": {"1": "第一轮反思"},
+            "_locked": {"1": True},
+            "_round": r1,
+        }).encode()
+        code, body = http(f"http://127.0.0.1:{port}/api/data", payload2)
+        assert code == 200, (code, body)
+        code, body = http(f"http://127.0.0.1:{port}/api/round/next",
+                          json.dumps({"_round": r1}).encode())
+        assert code == 200, (code, body)
+        out = json.loads(body)
+        assert out["ok"] is True, out
+        ns = out["state"]
+        assert ns["_round"] == {"no": 2, "start": today, "days": 14}, ns.get("_round")
+        hist = ns.get("_history")
+        assert isinstance(hist, list) and len(hist) == 1, hist
+        h0 = hist[0]
+        assert h0["no"] == 1 and h0["start"] == today and h0["days"] == 14, h0
+        assert h0["end"] == (date.today() + timedelta(days=13)).isoformat(), h0
+        assert h0["data"]["1"][0]["content"] == "14:00 测试任务" and h0["data"]["_reflect"]["1"] == "第一轮反思", h0
+        assert h0["data"]["_locked"]["1"] is True and "_round" not in h0["data"], h0
+        assert "1" not in ns and "_reflect" not in ns and "_locked" not in ns, ns
+        # 普通保存不能清掉新一轮元数据或历史
+        r2 = {"no": 2, "start": today, "days": 14}
+        payload3 = json.dumps({"1": [{"content": "第二轮", "remark": ""}], "_round": r2}).encode()
+        code, body = http(f"http://127.0.0.1:{port}/api/data", payload3)
+        assert code == 200, (code, body)
+        code, body = http(f"http://127.0.0.1:{port}/api/data")
+        st3 = json.loads(body)
+        assert st3["1"][0]["content"] == "第二轮", st3
+        assert st3["_round"]["no"] == 2 and len(st3["_history"]) == 1, st3
+        code, body = http(f"http://127.0.0.1:{port}/api/meta")
+        meta2 = json.loads(body)
+        assert meta2["round"] == 2 and meta2["history_count"] == 1 and meta2["has_history"] is True, meta2
+        # 第 1 轮的旧页面再提交保存（带旧 _round）必须 409，不能覆盖第 2 轮
+        stale = json.dumps({
+            "1": [{"content": "旧页面覆盖", "remark": ""}],
+            "_round": {"no": 1, "start": today, "days": 14},
+        }).encode()
+        code, body = http(f"http://127.0.0.1:{port}/api/data", stale)
+        assert code == 409 and json.loads(body)["error"] == "round_changed", (code, body)
+        code, body = http(f"http://127.0.0.1:{port}/api/data")
+        st4 = json.loads(body)
+        assert st4["1"][0]["content"] == "第二轮" and st4["_round"]["no"] == 2, st4
+        # 旧页面的开始下一轮请求也必须 409，不能重复归档成第 3 轮
+        code, body = http(f"http://127.0.0.1:{port}/api/round/next",
+                          json.dumps({"_round": r1}).encode())
+        assert code == 409 and json.loads(body)["error"] == "round_changed", (code, body)
+        code, body = http(f"http://127.0.0.1:{port}/api/data")
+        st5 = json.loads(body)
+        assert st5["_round"]["no"] == 2 and len(st5["_history"]) == 1, st5
+        assert (phone_tmp / "data.json.bak").exists(), "round transition should keep data.json.bak"
     finally:
         srv.terminate()
         try:
@@ -142,8 +226,11 @@ def test_api(tmp):
         code, body = http(f"http://127.0.0.1:{port2}/api/role")
         assert json.loads(body)["role"] == "tablet", body
         code, body = http(f"http://127.0.0.1:{port2}/api/meta")
-        assert json.loads(body)["role"] == "tablet"
+        meta_t = json.loads(body)
+        assert meta_t["role"] == "tablet" and meta_t["title"] == "14 天反思", meta_t
         code, body = http(f"http://127.0.0.1:{port2}/api/data", b'{"1":[]}')
+        assert code == 409 and json.loads(body)["error"] == "readonly", (code, body)
+        code, body = http(f"http://127.0.0.1:{port2}/api/round/next", b"{}")
         assert code == 409 and json.loads(body)["error"] == "readonly", (code, body)
         code, body = http(f"http://127.0.0.1:{port2}/api/data")
         assert "原始" in body.decode("utf-8")
@@ -154,6 +241,45 @@ def test_api(tmp):
         except Exception:
             srv.kill()
     print("接口测试通过")
+
+
+def test_legacy_migration(tmp):
+    from datetime import date
+    today = date.today().isoformat()
+    leg_tmp = tmp / "legacy"
+    leg_tmp.mkdir()
+    port = free_port()
+    cfg = setup_install(leg_tmp, "phone", port)
+    old_state = {
+        "1": [{"content": "14:00 旧版计划", "remark": "做完了"}],
+        "_reflect": {"1": "旧版反思"},
+        "_locked": {"1": True},
+    }
+    (leg_tmp / "data.json").write_text(json.dumps(old_state, ensure_ascii=False), encoding="utf-8")
+    srv = start_server(leg_tmp, cfg, port)
+    try:
+        code, body = http(f"http://127.0.0.1:{port}/api/meta")
+        meta = json.loads(body)
+        assert meta["start_date"] == today and meta["days"] == 14 and meta["round"] == 2, meta
+        assert meta["history_count"] == 1 and meta["has_history"] is True, meta
+        code, body = http(f"http://127.0.0.1:{port}/api/data")
+        state = json.loads(body)
+        assert state["_round"] == {"no": 2, "start": today, "days": 14}, state.get("_round")
+        hist = state["_history"]
+        assert len(hist) == 1, hist
+        h = hist[0]
+        assert h["legacy"] is True and h["no"] == 1 and h["days"] == 60, h
+        assert h["start"] == "2026-12-18" and h["end"] == "2027-02-15", h
+        assert h["data"]["1"][0]["content"] == "14:00 旧版计划", h
+        assert h["data"]["_reflect"]["1"] == "旧版反思" and h["data"]["_locked"]["1"] is True, h
+        assert "1" not in state and "_reflect" not in state and "_locked" not in state, state
+    finally:
+        srv.terminate()
+        try:
+            srv.wait(timeout=3)
+        except Exception:
+            srv.kill()
+    print("旧数据迁移测试通过")
 
 
 def test_scripts(tmp):
@@ -217,6 +343,22 @@ def test_scripts(tmp):
     assert r.returncode == 0, r.stderr
     assert r.stdout.split() == ["1200-1240", "1700-1800"], repr(r.stdout)
 
+    # rest_windows 按 data.json 的 _round 动态算第几天
+    dyn_data = work / "dynamic_data.json"
+    dyn_data.write_text(json.dumps({
+        "_round": {"no": 3, "start": "2026-12-24", "days": 14},
+        "1": [{"content": "14:00-15:00 休息", "remark": ""}],
+        "14": [{"content": "20:00-21:00 休息", "remark": ""}],
+    }, ensure_ascii=False), encoding="utf-8")
+    dyn_daily = work / "dynamic_daily.json"
+    dyn_daily.write_text('{"date":"1999-01-01","tasks":[]}', encoding="utf-8")
+    for target, expected in (("2026-12-24", ["1400-1500"]), ("2027-01-06", ["2000-2100"]), ("2027-01-07", [])):
+        r = subprocess.run([sys.executable, str(work / "rest_windows.py"), "--date", target,
+                            "--data", str(dyn_data), "--daily", str(dyn_daily)],
+                           env=env, capture_output=True, text=True, encoding="utf-8")
+        assert r.returncode == 0, r.stderr
+        assert r.stdout.split() == expected, (target, r.stdout)
+
     # 接收每日日记：替换标记内内容并保留手写部分
     vault = work / "vault"
     env2 = dict(env)
@@ -263,6 +405,76 @@ def test_scripts(tmp):
     srv = importlib.import_module("server")
     state = json.loads((work / "data.json").read_text(encoding="utf-8"))
     from datetime import date
+    # Python 轮次逻辑与 Java RoundMeta 对齐
+    fresh = srv._ensure_round_state({}, date(2026, 12, 24), "2026-12-24T00:00:00")
+    assert fresh == {"_round": {"no": 1, "start": "2026-12-24", "days": 14}}, fresh
+    legacy_in = {"1": [{"content": "旧计划", "remark": ""}], "_reflect": {"1": "旧反思"}}
+    mig = srv._ensure_round_state(legacy_in, date(2026, 12, 24), "2026-12-24T00:00:00")
+    assert mig["_round"] == {"no": 2, "start": "2026-12-24", "days": 14}, mig["_round"]
+    assert mig["_history"][0]["legacy"] is True and mig["_history"][0]["days"] == 60, mig["_history"]
+    assert mig["_history"][0]["data"]["_reflect"]["1"] == "旧反思", mig["_history"]
+    nxt = srv._next_round_state(mig, date(2026, 12, 25), "2026-12-25T00:00:00")
+    assert nxt["_round"] == {"no": 3, "start": "2026-12-25", "days": 14}, nxt["_round"]
+    assert len(nxt["_history"]) == 2 and nxt["_history"][1]["no"] == 2, nxt["_history"]
+    # 未初始化状态开始下一轮不产生空的幽灵归档
+    assert srv._next_round_state({}, date(2026, 12, 24), "t") == {
+        "_round": {"no": 1, "start": "2026-12-24", "days": 14}}, "phantom archive"
+    # 历史轮次上限 100（丢弃最旧的）
+    big = {"_round": {"no": 106, "start": "2026-12-24", "days": 14},
+           "_history": [{"no": i, "start": "2026-01-01", "days": 14, "data": {}}
+                        for i in range(1, 106)]}
+    capped = srv._next_round_state(big, date(2026, 12, 25), "t")
+    assert len(capped["_history"]) == srv.MAX_HISTORY, len(capped["_history"])
+    assert capped["_history"][0]["no"] == 7 and capped["_history"][-1]["no"] == 106, capped["_history"]
+    # 严格读取：损坏/超限抛 DataLoadError，不静默当作空数据
+    sp = work / "strict_test.json"
+    sp.write_text("{bad", encoding="utf-8")
+    try:
+        srv.read_state(sp)
+        raise AssertionError("corrupt data must raise")
+    except srv.DataLoadError as e:
+        assert e.code == "data_corrupt", e.code
+    old_limit = srv.MAX_DATA_FILE
+    try:
+        srv.MAX_DATA_FILE = 50
+        sp.write_text(json.dumps({"a": "x" * 100}), encoding="utf-8")
+        try:
+            srv.read_state(sp)
+            raise AssertionError("oversized data must raise")
+        except srv.DataLoadError as e:
+            assert e.code == "data_too_large", e.code
+    finally:
+        srv.MAX_DATA_FILE = old_limit
+    # 周复盘/日记同步覆盖历史归档轮次
+    arch_state = {
+        "_round": {"no": 2, "start": "2026-12-24", "days": 14},
+        "1": [{"content": "当前轮计划", "remark": ""}], "_reflect": {"1": "当前轮反思"},
+        "_history": [{
+            "no": 1, "start": "2026-12-10", "end": "2026-12-23", "days": 14,
+            "archivedAt": "2026-12-24T00:00:00",
+            "data": {"5": [{"content": "14:00 归档计划", "remark": "归档实际"}],
+                     "_reflect": {"5": "归档反思"}},
+        }],
+    }
+    old_data, old_wdir, old_wdone = srv.DATA, srv.WEEKLY_DIR, srv.WEEKLY_DONE
+    try:
+        srv.DATA = work / "arch_state.json"
+        srv.DATA.write_text(json.dumps(arch_state, ensure_ascii=False), encoding="utf-8")
+        srv.WEEKLY_DIR = work / "test_weekly"
+        srv.WEEKLY_DONE = work / "test_weekly_done.json"
+        arch_block = srv.build_daily_block(date(2026, 12, 14), arch_state)
+        assert arch_block and "归档反思" in arch_block and "归档计划" in arch_block, arch_block
+        assert date(2026, 12, 10) in srv._round_dates(arch_state, date(2026, 12, 31))
+        assert srv.build_weekly_md(date(2026, 12, 14)).count("归档反思") == 1
+        wid = srv.generate_weekly_if_due(srv.datetime(2026, 12, 20, 23, 40))
+        assert wid == "2026-W51" and (srv.WEEKLY_DIR / "2026-W51.md").exists(), wid
+    finally:
+        srv.DATA, srv.WEEKLY_DIR, srv.WEEKLY_DONE = old_data, old_wdir, old_wdone
+    dyn_state = {"_round": {"no": 1, "start": "2026-12-24", "days": 14},
+                 "1": [{"content": "14:00 计划", "remark": ""}], "_reflect": {"1": "动态反思"}}
+    dyn_block = srv.build_daily_block(date(2026, 12, 24), dyn_state)
+    assert dyn_block and "动态反思" in dyn_block, dyn_block
+    assert srv.build_daily_block(date(2027, 1, 7), dyn_state) is None
     block = srv.build_daily_block(date(2026, 12, 18), state)
     assert "17:00-18:00 休息" in block and "**今日反思**" in block and "反思测试" in block, block
     md = srv.build_weekly_md(date(2026, 12, 14))
@@ -283,6 +495,21 @@ def test_scripts(tmp):
     assert len(fired_calls) == 2 and fired_calls[1][0] == 10000, fired_calls
     srv.check_due(datetime(2026, 12, 18, 21, 30))
     assert len(fired_calls) == 2, fired_calls
+
+    # 反思数据损坏时，电脑主线提醒仍要触发，不能被坏数据拖垮
+    srv.DATA = work / "broken_data.json"
+    srv.DATA.write_text("{half", encoding="utf-8")
+    srv.DAILY.write_text(json.dumps({
+        "date": "2026-12-18",
+        "tasks": [{"time": "12:00", "task": "损坏数据下主线提醒"}],
+    }, ensure_ascii=False), encoding="utf-8")
+    before = len(fired_calls)
+    srv.check_due(datetime(2026, 12, 18, 12, 0))
+    assert len(fired_calls) == before + 1 and fired_calls[-1][0] == 20000, fired_calls
+    assert srv.DATA.read_text(encoding="utf-8") == "{half"
+    assert srv._safe_sync_job("good", lambda: True) is True
+    assert srv._safe_sync_job("boom", lambda: (_ for _ in ()).throw(ValueError("boom"))) is False
+    assert srv._safe_sync_job("dataload", lambda: (_ for _ in ()).throw(srv.DataLoadError("data_corrupt"))) is False
 
     # 配置命令行：默认按 REFLECTION_CONFIG 修改，保留注释；读取带 BOM 的文件
     cli_cfg = work / "cli.ini"
@@ -375,10 +602,40 @@ def test_scripts(tmp):
     print("脚本与渲染测试通过")
 
 
+def test_data_safety(tmp):
+    # 损坏的 data.json：启动不覆盖，接口返回 500 data_corrupt，原文件字节不变
+    corrupt_tmp = tmp / "corrupt"
+    corrupt_tmp.mkdir()
+    port = free_port()
+    cfg = setup_install(corrupt_tmp, "phone", port)
+    raw = b'{"1":[{"content":"x"'
+    (corrupt_tmp / "data.json").write_bytes(raw)
+    srv = start_server(corrupt_tmp, cfg, port)
+    try:
+        code, body = http(f"http://127.0.0.1:{port}/api/data")
+        assert code == 500 and json.loads(body)["error"] == "data_corrupt", (code, body)
+        code, body = http(f"http://127.0.0.1:{port}/api/meta")
+        assert code == 500 and json.loads(body)["error"] == "data_corrupt", (code, body)
+        code, body = http(f"http://127.0.0.1:{port}/api/data", b'{"1":[]}')
+        assert code == 500 and json.loads(body)["error"] == "data_corrupt", (code, body)
+        code, body = http(f"http://127.0.0.1:{port}/api/round/next", b"{}")
+        assert code == 500 and json.loads(body)["error"] == "data_corrupt", (code, body)
+        assert (corrupt_tmp / "data.json").read_bytes() == raw, "corrupt data must not be overwritten"
+    finally:
+        srv.terminate()
+        try:
+            srv.wait(timeout=3)
+        except Exception:
+            srv.kill()
+    print("数据保护测试通过")
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="60day-test-") as td:
         tmp = pathlib.Path(td)
         test_api(tmp)
+        test_legacy_migration(tmp)
+        test_data_safety(tmp)
         test_scripts(tmp)
     print("全部冒烟测试通过")
 

@@ -1,12 +1,12 @@
-# 60 天反思与专注 · 独立 Android APK
+# 该干正事了 · 独立 Android APK
 
-不依赖 Termux / Shizuku / root，也不用把手机交给玄学——一个 APK，里面住着一本 60 天反思本、一个本地网页服务，还有一位普通权限的「软拦截」小门卫（自律石头风格）。一台手机装一个 APK 即可使用核心功能；电脑端 Obsidian 同步未包含在本版 APK 中。
+不依赖 Termux / Shizuku / root，也不用把手机交给玄学——一个 APK，里面住着一本 14 天反思本、一个本地网页服务，还有一位普通权限的「软拦截」小门卫（自律石头风格）。一台手机装一个 APK 即可使用核心功能；电脑端 Obsidian 同步未包含在本版 APK 中。
 
 ## 安装
 
-- 已构建产物：`dist/reflection60-v1.0.apk`（debug 本地签名，仅个人侧载使用）。
+- 已构建产物：`dist/reflection60-v1.1.apk`（debug 本地签名，仅个人侧载使用）。
 - 用数据线或文件传输到手机后直接安装；首次安装需在系统设置里允许「安装未知应用」。
-- 或连接 adb 后执行：`adb install -r android/dist/reflection60-v1.0.apk`。
+- 或连接 adb 后执行：`adb install -r android/dist/reflection60-v1.1.apk`。
 
 > 签名说明：`scripts/build.sh` 默认使用本机 `~/.android/debug.keystore`（不存在时自动生成）。换一台电脑重新构建后签名会变，覆盖安装前需先卸载旧版，卸载会清空应用内反思数据，请先在反思页确认数据已备份或不要随意重装。
 
@@ -24,13 +24,14 @@
 
 ## 功能
 
-- **60 天反思网页**：内置页面，数据保存在应用私有目录 `data.json`，不联网、不上传；计划锁定逻辑与原 Termux 版一致（锁定后计划内容不可改，实际/反思可改）。
+- **14 天反思网页**：内置页面，数据保存在应用私有目录 `data.json`，不联网、不上传；14 天一轮，首次打开当天算第 1 天；计划锁定逻辑与原 Termux 版一致（锁定后计划内容不可改，实际/反思可改）。
+- **第 14 天操作与历史**：第 14 天页底部可导出当前轮为 Markdown 或 JSON 文件（保存到「下载/该干正事了」），或点「如果你不愿意成为废物，就按下这个开始下一轮吧」归档当前轮并从今天开始新一轮；历史轮次可只读查看和导出。升级前已有的旧版数据会在首次启动时自动归档为历史，并开启今天的新一轮。
 - **受限应用每日额度**：每个应用单独设基础分钟数；到点（`已用 >= 基础额度 + 剩余奖励池`）弹出全屏软拦截页。
 - **正向兑换奖励池**：正向应用使用时长按比例兑换奖励分钟，所有受限应用共享奖励池并有每日上限。
 - **专注模式**：设定时长内除正向应用（可开关）、桌面、电话、系统设置与本应用外全部拦截。
 - **清醒模式**：打开非必要应用前必须填写使用目的和 1–180 分钟时长，到期自动重新拦截；早睡锁定优先于清醒授权。
 - **早睡锁定**：设定时段内拦截受限应用，支持跨午夜。
-- **休息时间窗**：可选按 60 天反思计划中「休息 / 午休 / 放松」时段限制受限应用（解析规则与仓库内 `rest_windows.py` 保持一致）。
+- **休息时间窗**：可选按当前一轮 14 天反思计划中「休息 / 午休 / 放松」时段限制受限应用（解析规则与仓库内 `rest_windows.py` 保持一致）。
 - **自动跳转**：额度用完后可自动跳到指定应用（仅额度耗尽时触发，30 秒节流）。
 - **定时提醒**：每行 `HH:MM 内容`，保存后重新安排系统闹钟；重启手机后自动恢复。
 - **开机自启**：已启用守护时，开机后自动恢复前台守护服务。
@@ -73,7 +74,7 @@
 ANDROID_SDK_ROOT=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 bash android/scripts/build.sh
 ```
 
-输出：`android/dist/reflection60-v1.0.apk`。构建会执行 `aapt2 compile/link → javac → d8 → jar 打包资源与 dex → zipalign → apksigner` 并校验证书。
+输出：`android/dist/reflection60-v1.1.apk`。构建会执行 `aapt2 compile/link → javac → d8 → jar 打包资源与 dex → zipalign → apksigner` 并校验证书。
 
 ## 测试
 
@@ -91,15 +92,15 @@ JAVA_HOME=/path/to/jdk17 JSON_JAR=/path/to/json-20240303.jar bash android/script
 android/
   app/AndroidManifest.xml        清单、权限、组件
   app/src/com/sun/reflection60/  Java 源码
-  app/assets/web/index.html      内置 60 天反思网页
+  app/assets/web/index.html      内置 14 天反思网页
   app/res/                       图标、主题、网络安全配置
   scripts/build.sh               无 Gradle 构建脚本
   scripts/test-logic.sh          JVM 逻辑测试脚本
   tests/                         逻辑测试
-  dist/reflection60-v1.0.apk     已构建 APK
+  dist/reflection60-v1.1.apk     已构建 APK
 ```
 
 ## 与原 Termux 版的功能差异
 
-- 已实现：60 天反思网页、计划锁、休息时间窗、受限额度、正向奖励、专注/清醒/早睡、自动跳转、定时提醒、开机恢复。
+- 已实现：14 天反思网页（按首次打开日期计第 1 天）、导出 Markdown/JSON、开始下一轮与历史轮次、计划锁、休息时间窗、受限额度、正向奖励、专注/清醒/早睡、自动跳转、定时提醒、开机恢复。
 - 未实现（本版有意不在范围内）：电脑 Obsidian 日记/周复盘/每日主线同步、平板只读同步、任务时间自动提醒（`14:00 写论文` 这类表格内提醒）、备份到电脑、浏览器/QQ 白名单的旧版 rish 拦截方案。

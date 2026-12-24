@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """算出今天允许玩娱乐应用的时间段（只认写了「休息」的时间段）。
-读取 60 天反思 data.json + 每日主线 daily_tasks.json，输出每行 HHMM-HHMM。
+读取 14 天反思 data.json + 每日主线 daily_tasks.json，输出每行 HHMM-HHMM。
 用法：python3 rest_windows.py [--date YYYY-MM-DD] [--data 路径] [--daily 路径]
 """
 import argparse
@@ -142,11 +142,27 @@ def load_json(path, default):
         return default
 
 
+def active_round(state):
+    """读取 data.json 的 _round；没有时按 config.ini 的旧版固定周期兜底。"""
+    if isinstance(state, dict) and isinstance(state.get("_round"), dict):
+        raw = state["_round"]
+        try:
+            start = date.fromisoformat(str(raw.get("start", "")))
+            days = int(raw.get("days"))
+            no = int(raw.get("no"))
+            if 1 <= days <= 366 and no >= 1:
+                return start, days
+        except Exception:
+            pass
+    return START, DAYS
+
+
 def windows_for(target, data_path, daily_path):
     out = []
-    day = (target - START).days + 1
-    if 1 <= day <= DAYS:
-        state = load_json(data_path, {})
+    state = load_json(data_path, {})
+    r_start, r_days = active_round(state)
+    day = (target - r_start).days + 1
+    if 1 <= day <= r_days:
         rows = state.get(str(day)) if isinstance(state, dict) else None
         if isinstance(rows, list):
             for item in rows:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""60 天反思 本地网页服务：监听本机端口，数据存同目录 data.json。
+"""14 天反思 本地网页服务：监听本机端口，数据存同目录 data.json。
 所有个人路径/端口/周期/SSH 主机都从 config.ini 读取（见 config.example.ini）。
 同时：
 1. 扫描「计划做什么」里带时间的行（如 14:00 写论文），到点在手机弹提醒。
@@ -8,6 +8,7 @@
 3. 每周日 23:30 把本周反思整理成一页周复盘，发给电脑写进 Obsidian 日记/。
 4. 每周日自动备份 data.json 到本机 backups/ 和电脑 backups/，并周日多次弹提醒。
 5. 手机把 data.json 推到电脑中转，平板只读拉取（以手机为准）。"""
+import copy
 import hashlib
 import http.server
 import json
@@ -31,7 +32,14 @@ import config as cfgmod  # noqa: E402
 import plan_parse  # noqa: E402
 
 CFG = cfgmod.load()
-TITLE = cfgmod.get(CFG, "general", "title", "60 天反思")
+TITLE = cfgmod.get(CFG, "general", "title", "该干正事了")
+# 兼容旧 config.ini 里遗留的「60 天」标题
+TITLE = str(TITLE).replace("60 天", "14 天").replace("60天", "14天")
+ROUND_DAYS = 14
+MAX_HISTORY = 100
+MAX_BODY = 24_000_000
+MAX_DATA_FILE = 24_000_000
+# 旧版固定周期配置：只在 data.json 没有 _round 时作为兜底/迁移来源
 START = date.fromisoformat(cfgmod.get(CFG, "general", "start_date", "2026-12-18"))
 DAYS = cfgmod.get_int(CFG, "general", "days", 60)
 HOST = cfgmod.get(CFG, "server", "host", "127.0.0.1")
@@ -70,6 +78,169 @@ _log_lock = threading.Lock()
 _phone_sync_lock = threading.Lock()
 _write_lock = threading.Lock()
 _last_push_sha = None
+_last_due_data_error = None
+
+
+def _valid_round_meta(raw):
+    """解析并校验 {"no","start","days"}；无效返回 None。"""
+    if not isinstance(raw, dict):
+        return None
+    try:
+        start = date.fromisoformat(str(raw.get("start", "")))
+        days = int(raw.get("days"))
+        no = int(raw.get("no"))
+    except Exception:
+        return None
+    if days < 1 or days > 366 or no < 1:
+        return None
+    return {"no": no, "start": start, "days": days}
+
+
+def active_round(state=None):
+    """当前轮次；没有 _round 时按旧版固定周期兜底（兼容旧数据/测试）。"""
+    if state is None:
+        state = read_state()
+    meta = _valid_round_meta(state.get("_round")) if isinstance(state, dict) else None
+    if meta is not None:
+        return meta
+    return {"no": 1, "start": START, "days": DAYS}
+
+
+def _round_has_data(state):
+    if not isinstance(state, dict):
+        return False
+    refl = state.get("_reflect")
+    if isinstance(refl, dict):
+        for v in refl.values():
+            if isinstance(v, str) and v.strip():
+                return True
+    locked = state.get("_locked")
+    if isinstance(locked, dict):
+        for v in locked.values():
+            if v:
+                return True
+    for k, rows in state.items():
+        if not re.fullmatch(r"\d+", str(k)) or not isinstance(rows, list):
+            continue
+        for item in rows:
+            if not isinstance(item, dict):
+                continue
+            for field in ("content", "remark"):
+                v = item.get(field)
+                if isinstance(v, str) and v.strip():
+                    return True
+    return False
+
+
+def _round_snapshot(state):
+    out = {}
+    if not isinstance(state, dict):
+        return out
+    for k, v in state.items():
+        if re.fullmatch(r"\d+", str(k)) or k in ("_reflect", "_locked"):
+            out[k] = copy.deepcopy(v)
+    return out
+
+
+def _round_history(state):
+    hist = state.get("_history") if isinstance(state, dict) else None
+    return copy.deepcopy(hist) if isinstance(hist, list) else []
+
+
+def _max_history_no(hist):
+    m = 0
+    for item in hist if isinstance(hist, list) else []:
+        if isinstance(item, dict):
+            try:
+                m = max(m, int(item.get("no", 0)))
+            except Exception:
+                pass
+    return m
+
+
+def _archive_entry(no, start, days, data, legacy, archived_at):
+    entry = {
+        "no": no,
+        "start": start.isoformat(),
+        "end": (start + timedelta(days=max(1, days) - 1)).isoformat(),
+        "days": days,
+        "archivedAt": archived_at,
+        "data": data,
+    }
+    if legacy:
+        entry["legacy"] = True
+    return entry
+
+
+def _round_meta_json(no, start, days):
+    return {"no": no, "start": start.isoformat(), "days": days}
+
+
+def _cap_history(hist):
+    if not isinstance(hist, list):
+        return []
+    if len(hist) <= MAX_HISTORY:
+        return hist
+    return hist[-MAX_HISTORY:]
+
+
+def _ensure_round_state(state, today, now_iso):
+    """首次运行建立第 1 轮（今天=第 1 天，14 天）；旧数据归档到 _history 后从今天开新轮。"""
+    if isinstance(state, dict) and _valid_round_meta(state.get("_round")) is not None:
+        return state
+    s = state if isinstance(state, dict) else {}
+    hist = _round_history(s)
+    next_no = _max_history_no(hist) + 1
+    if _round_has_data(s):
+        meta = active_round(s)
+        hist.append(_archive_entry(next_no, meta["start"], meta["days"],
+                                   _round_snapshot(s), True, now_iso))
+        next_no += 1
+    hist = _cap_history(hist)
+    out = {"_round": _round_meta_json(next_no, today, ROUND_DAYS)}
+    if hist:
+        out["_history"] = hist
+    return out
+
+
+def ensure_round_initialized(today=None):
+    """手机端启动时调用：保证 data.json 里已有当前轮次（必要时迁移旧数据）。"""
+    today = today or date.today()
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    with _write_lock:
+        prev = read_state()
+        out = _ensure_round_state(prev, today, now_iso)
+        if out is not prev:
+            write_state(out, backup=True)
+        return out
+
+
+def _next_round_state(state, today, archived_at):
+    s = state if isinstance(state, dict) else {}
+    # 未初始化（或旧数据）时不归档刚生成的空轮，只做初始化/迁移。
+    if _valid_round_meta(s.get("_round")) is None:
+        return _ensure_round_state(s, today, archived_at)
+    cur = active_round(s)
+    hist = _round_history(s)
+    next_no = max(_max_history_no(hist), cur["no"]) + 1
+    hist.append(_archive_entry(cur["no"], cur["start"], cur["days"],
+                               _round_snapshot(s), False, archived_at))
+    hist = _cap_history(hist)
+    return {
+        "_round": _round_meta_json(next_no, today, ROUND_DAYS),
+        "_history": hist,
+    }
+
+
+def start_next_round(today=None, archived_at=None):
+    """归档当前轮次并从今天开启下一轮 14 天（保留全部历史）。"""
+    today = today or date.today()
+    archived_at = archived_at or datetime.now().isoformat(timespec="seconds")
+    with _write_lock:
+        prev = read_state()
+        out = _next_round_state(prev, today, archived_at)
+        write_state(out, backup=True)
+        return out
 
 
 def pc_script(name):
@@ -78,6 +249,95 @@ def pc_script(name):
 
 
 parse_time = plan_parse.parse_time
+
+
+class DataLoadError(Exception):
+    def __init__(self, code, message=""):
+        super().__init__(message or code)
+        self.code = code
+
+
+def data_error_message(code):
+    if code in ("data_corrupt", "data_unreadable"):
+        return "数据文件无法读取，已停止操作以保护原有数据"
+    return "数据文件过大，已停止操作以保护原有数据"
+
+
+def read_state(path=None):
+    """严格读取 data.json：不存在=空状态；损坏/过大/不可读抛 DataLoadError（绝不返回 {} 覆盖原数据）。"""
+    path = path or DATA
+    try:
+        st = path.stat()
+    except FileNotFoundError:
+        return {}
+    except OSError as e:
+        raise DataLoadError("data_unreadable", str(e))
+    if not path.is_file():
+        raise DataLoadError("data_unreadable", "not a regular file")
+    if st.st_size > MAX_DATA_FILE:
+        raise DataLoadError("data_too_large", "file too large")
+    try:
+        raw = path.read_bytes()
+    except OSError as e:
+        raise DataLoadError("data_unreadable", str(e))
+    if len(raw) > MAX_DATA_FILE:
+        raise DataLoadError("data_too_large", "file too large")
+    if not raw:
+        raise DataLoadError("data_corrupt", "empty file")
+    try:
+        obj = json.loads(raw.decode("utf-8"))
+    except Exception as e:
+        raise DataLoadError("data_corrupt", str(e))
+    if not isinstance(obj, dict):
+        raise DataLoadError("data_corrupt", "not a json object")
+    return obj
+
+
+def backup_data_file():
+    """轮次切换前把 data.json 复制为 data.json.bak，便于异常时人工恢复。"""
+    try:
+        if not DATA.is_file():
+            return
+        raw = DATA.read_bytes()
+        if len(raw) > MAX_DATA_FILE:
+            return
+        tmp = DATA.with_name(DATA.name + ".bak.tmp")
+        tmp.write_bytes(raw)
+        os.replace(tmp, DATA.with_name(DATA.name + ".bak"))
+    except Exception:
+        pass
+
+
+def encode_state(obj):
+    raw = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    if len(raw) > MAX_DATA_FILE:
+        raise DataLoadError("data_too_large", "data too large")
+    return raw
+
+
+def write_state(obj, backup=False):
+    raw = encode_state(obj)
+    if backup:
+        backup_data_file()
+    DATA.parent.mkdir(parents=True, exist_ok=True)
+    tmp = DATA.with_suffix(".json.tmp")
+    tmp.write_bytes(raw)
+    os.replace(tmp, DATA)
+
+
+def _round_mismatch(prev, client_round):
+    """页面带来的 _round 与服务端当前轮次不一致（缺失/过期标签页/丢响应）时返回 True。"""
+    if not isinstance(prev, dict):
+        return False
+    sm = _valid_round_meta(prev.get("_round"))
+    if sm is None:
+        return False
+    if client_round is None:
+        return True
+    cm = _valid_round_meta(client_round)
+    if cm is None:
+        return True
+    return cm["no"] != sm["no"] or cm["start"] != sm["start"] or cm["days"] != sm["days"]
 
 
 def read_json(path, default):
@@ -90,7 +350,7 @@ def read_json(path, default):
 def write_json(path, obj):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     os.replace(tmp, path)
 
 
@@ -306,30 +566,39 @@ def check_due(now=None):
         changed = False
         ref_hm_tasks = set()
         # 1) 反思表里的「时间 任务」
-        day = (today - START).days + 1
-        if 1 <= day <= DAYS:
-            state = read_json(DATA, {})
-            rows = state.get(str(day)) if isinstance(state, dict) else None
-            if isinstance(rows, list):
-                for i, item in enumerate(rows):
-                    if not isinstance(item, dict):
-                        continue
-                    content = str(item.get("content", "") or "").strip()
-                    parsed = parse_time(content)
-                    if not parsed:
-                        continue
-                    hm, task = parsed
-                    if hm != now_hm:
-                        continue
-                    if plan_parse.is_rule_line(task):
-                        continue
-                    ref_hm_tasks.add((hm, task))
-                    key = f"{today.isoformat()}|{hm}|{i}|{content}"
-                    if key in fired:
-                        continue
-                    fire_notification(day, i, "任务提醒", f"{hm} {task}")
-                    fired[key] = now.isoformat(timespec="seconds")
-                    changed = True
+        global _last_due_data_error
+        try:
+            state = read_state()
+            _last_due_data_error = None
+            rnd = active_round(state)
+            day = (today - rnd["start"]).days + 1
+            if 1 <= day <= rnd["days"]:
+                rows = state.get(str(day)) if isinstance(state, dict) else None
+                if isinstance(rows, list):
+                    for i, item in enumerate(rows):
+                        if not isinstance(item, dict):
+                            continue
+                        content = str(item.get("content", "") or "").strip()
+                        parsed = parse_time(content)
+                        if not parsed:
+                            continue
+                        hm, task = parsed
+                        if hm != now_hm:
+                            continue
+                        if plan_parse.is_rule_line(task):
+                            continue
+                        ref_hm_tasks.add((hm, task))
+                        key = f"{today.isoformat()}|{hm}|{i}|{content}"
+                        if key in fired:
+                            continue
+                        fire_notification(day, i, "任务提醒", f"{hm} {task}")
+                        fired[key] = now.isoformat(timespec="seconds")
+                        changed = True
+        except DataLoadError as e:
+            # 数据文件坏了不能拖垮电脑主线提醒和周日提醒；只跳过反思表提醒并记一次日志。
+            if _last_due_data_error != e.code:
+                _last_due_data_error = e.code
+                log(f"check_due skipped reflection reminders: data {e.code}")
         # 2) 电脑「每日主线.md」同步来的任务
         daily = read_json(DAILY, {})
         if isinstance(daily, dict) and daily.get("date") == today.isoformat():
@@ -364,7 +633,7 @@ def check_due(now=None):
                 fire_raw(
                     30000 + idx,
                     "每周第二大脑提醒",
-                    "记得把本周内容传到第二大脑（Obsidian）里面，顺便确认「60 天反思」今天内容已保存。",
+                    "记得把本周内容传到第二大脑（Obsidian）里面，顺便确认「该干正事了」今天内容已保存。",
                 )
                 fired[key] = now.isoformat(timespec="seconds")
                 changed = True
@@ -399,11 +668,70 @@ def get_reflection(state, day):
     return text.strip()
 
 
+def _round_day_at(state, d):
+    """查找日期 d 所属的轮次与第几天：优先当前轮，其次历史归档轮。返回 (data, day_num) 或 None。"""
+    if not isinstance(state, dict):
+        return None
+    meta = _valid_round_meta(state.get("_round"))
+    if meta is not None:
+        r_start, r_days = meta["start"], meta["days"]
+    else:
+        r_start, r_days = START, max(1, DAYS)
+    if r_start <= d <= r_start + timedelta(days=r_days - 1):
+        return state, (d - r_start).days + 1
+    hist = state.get("_history")
+    if isinstance(hist, list):
+        for h in reversed(hist):
+            if not isinstance(h, dict):
+                continue
+            try:
+                h_start = date.fromisoformat(str(h.get("start", "")))
+                h_days = int(h.get("days"))
+            except Exception:
+                continue
+            if h_days < 1 or h_days > 366:
+                continue
+            if h_start <= d <= h_start + timedelta(days=h_days - 1):
+                data = h.get("data")
+                return (data if isinstance(data, dict) else {}), (d - h_start).days + 1
+    return None
+
+
+def _round_dates(state, upto=None):
+    """当前轮 + 历史轮次里所有（可选的 <= upto）日期，升序去重。"""
+    ranges = []
+    if isinstance(state, dict):
+        hist = state.get("_history")
+        if isinstance(hist, list):
+            for h in hist:
+                if not isinstance(h, dict):
+                    continue
+                try:
+                    h_start = date.fromisoformat(str(h.get("start", "")))
+                    h_days = int(h.get("days"))
+                except Exception:
+                    continue
+                if 1 <= h_days <= 366:
+                    ranges.append((h_start, h_days))
+        meta = _valid_round_meta(state.get("_round"))
+        if meta is not None:
+            ranges.append((meta["start"], meta["days"]))
+        else:
+            ranges.append((START, max(1, DAYS)))
+    days = set()
+    for r_start, r_days in ranges:
+        for i in range(r_days):
+            d = r_start + timedelta(days=i)
+            if upto is None or d <= upto:
+                days.add(d)
+    return sorted(days)
+
+
 def build_weekly_md(week_start, now=None):
     now = now or datetime.now()
     week_end = week_start + timedelta(days=6)
     wid = week_id_of(week_start)
-    state = read_json(DATA, {})
+    state = read_state()
     period_days = []
     days_with_records = []
     total_plan = 0
@@ -411,11 +739,12 @@ def build_weekly_md(week_start, now=None):
     body_parts = []
     for offset in range(7):
         d = week_start + timedelta(days=offset)
-        if not (START <= d <= START + timedelta(days=DAYS - 1)):
+        found = _round_day_at(state, d)
+        if not found:
             continue
+        rdata, day = found
         period_days.append(d)
-        day = (d - START).days + 1
-        rows = state.get(str(day)) if isinstance(state, dict) else None
+        rows = rdata.get(str(day))
         items = []
         if isinstance(rows, list):
             for item in rows:
@@ -425,7 +754,7 @@ def build_weekly_md(week_start, now=None):
                 remark = one_line(item.get("remark", ""))
                 if content or remark:
                     items.append((content, remark))
-        reflection = get_reflection(state, day)
+        reflection = get_reflection(rdata, day)
         if not items and not reflection:
             continue
         days_with_records.append(d)
@@ -452,7 +781,7 @@ def build_weekly_md(week_start, now=None):
         "type: 周复盘",
         f"week: {wid}",
         f"range: {week_start.isoformat()} ~ {week_end.isoformat()}",
-        "source: 60天反思",
+        "source: 14天反思",
         f'generated: "{now.strftime("%Y-%m-%d %H:%M")}"',
         "---",
         "",
@@ -487,7 +816,8 @@ def generate_weekly_if_due(now=None):
         target = now.date() - timedelta(days=7)
     if target is None:
         return None
-    if target + timedelta(days=6) < START or target > START + timedelta(days=DAYS - 1):
+    state = read_state()
+    if not any(_round_day_at(state, target + timedelta(days=i)) for i in range(7)):
         return None
     wid = week_id_of(target)
     done = read_json(WEEKLY_DONE, {})
@@ -548,11 +878,12 @@ def send_pending_weekly():
 
 
 def build_daily_block(d, state):
-    """把某天的反思整理成日记里的一段 Markdown；没内容返回 None。"""
-    day = (d - START).days + 1
-    if not (1 <= day <= DAYS):
+    """把某天的反思整理成日记里的一段 Markdown；没内容返回 None（含历史轮次）。"""
+    found = _round_day_at(state, d)
+    if not found:
         return None
-    rows = state.get(str(day)) if isinstance(state, dict) else None
+    rdata, day = found
+    rows = rdata.get(str(day))
     lines = []
     if isinstance(rows, list):
         for item in rows:
@@ -566,7 +897,7 @@ def build_daily_block(d, state):
                     lines.append(f"  - 实际：{remark}")
             elif remark:
                 lines.append(f"- 实际：{remark}")
-    reflection = get_reflection(state, day)
+    reflection = get_reflection(rdata, day)
     if not lines and not reflection:
         return None
     if reflection:
@@ -582,17 +913,14 @@ def sync_dailies(now=None):
     """把今天及以前填过的反思同步成 Obsidian 日记/YYYY-MM-DD.md（内容没变不发）。"""
     now = now or datetime.now()
     today = now.date()
-    state = read_json(DATA, {})
+    state = read_state()
     if not isinstance(state, dict):
         return True
     synced = read_json(DIARY_SYNC, {})
     if not isinstance(synced, dict):
         synced = {}
     ok_all = True
-    for day_num in range(1, DAYS + 1):
-        d = START + timedelta(days=day_num - 1)
-        if d > today:
-            continue
+    for d in _round_dates(state, today):
         body = build_daily_block(d, state)
         if not body:
             continue
@@ -715,23 +1043,36 @@ def scheduler_loop():
         time.sleep(5)
 
 
+def _safe_sync_job(name, fn, *args):
+    """一个同步子任务失败不能拖垮其他任务；记录原因后继续。"""
+    try:
+        return bool(fn(*args))
+    except DataLoadError as e:
+        log(f"sync {name} skipped: data {e.code}")
+        return False
+    except Exception as e:
+        log(f"sync {name} failed: {type(e).__name__}: {e}")
+        return False
+
+
 def sync_loop():
     time.sleep(2)
     while True:
         ok = True
         try:
             now = datetime.now()
-            daily_ok = fetch_daily(now.date().isoformat())
+            daily_ok = _safe_sync_job("daily", fetch_daily, now.date().isoformat())
             if get_role() == "tablet":
                 # 平板只读、以手机为准：日记/周复盘/周备份只由手机执行
                 ok = daily_ok
             else:
-                generate_weekly_if_due(now)
-                weekly_ok = send_pending_weekly()
-                diary_ok = sync_dailies(now)
-                backup_ok = backup_weekly_if_due(now)
-                ok = weekly_ok and diary_ok and backup_ok and daily_ok
-        except Exception:
+                gen_ok = _safe_sync_job("weekly_gen", lambda t: (generate_weekly_if_due(t), True)[1], now)
+                weekly_ok = _safe_sync_job("weekly_send", send_pending_weekly)
+                diary_ok = _safe_sync_job("diaries", sync_dailies, now)
+                backup_ok = _safe_sync_job("backup", backup_weekly_if_due, now)
+                ok = gen_ok and weekly_ok and diary_ok and backup_ok and daily_ok
+        except Exception as e:
+            log(f"sync loop failed: {type(e).__name__}: {e}")
             ok = False
         time.sleep(SYNC_OK_INTERVAL if ok else SYNC_FAIL_INTERVAL)
 
@@ -745,6 +1086,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_json(self, code, obj):
+        self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"),
+                   "application/json; charset=utf-8")
+
+    def _send_data_error(self, e):
+        self._send_json(500, {"ok": False, "error": e.code,
+                              "message": data_error_message(e.code)})
+
     def do_GET(self):
         if self.path == "/" or self.path.startswith("/index.html"):
             f = BASE / "index.html"
@@ -756,25 +1105,42 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._send(200, json.dumps({"role": get_role()}).encode("utf-8"),
                        "application/json; charset=utf-8")
         elif self.path == "/api/meta":
+            try:
+                state = read_state()
+            except DataLoadError as e:
+                self._send_data_error(e)
+                return
+            rnd = active_round(state)
+            hist = state.get("_history") if isinstance(state, dict) else None
             meta = {
                 "title": TITLE,
-                "start_date": START.isoformat(),
-                "days": DAYS,
+                "start_date": rnd["start"].isoformat(),
+                "days": rnd["days"],
+                "round": rnd["no"],
                 "role": get_role(),
+                "history_count": len(hist) if isinstance(hist, list) else 0,
+                "has_history": isinstance(hist, list) and len(hist) > 0,
             }
             self._send(200, json.dumps(meta, ensure_ascii=False).encode("utf-8"),
                        "application/json; charset=utf-8")
         elif self.path.startswith("/api/data"):
             try:
+                read_state()
                 body = DATA.read_bytes()
             except FileNotFoundError:
                 body = b"{}"
+            except DataLoadError as e:
+                self._send_data_error(e)
+                return
+            except OSError as e:
+                self._send_data_error(DataLoadError("data_unreadable", str(e)))
+                return
             self._send(200, body, "application/json; charset=utf-8")
         else:
             self._send(404, b"not found", "text/plain; charset=utf-8")
 
     def do_POST(self):
-        if not self.path.startswith("/api/data"):
+        if self.path not in ("/api/data", "/api/round/next"):
             self._send(404, b"not found", "text/plain; charset=utf-8")
             return
         if get_role() == "tablet":
@@ -801,8 +1167,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             n = -1
-        if n < 0 or n > 2_000_000:
-            self._send(413 if n > 2_000_000 else 400, b'{"error":"bad length"}', "application/json; charset=utf-8")
+        if n < 0 or n > MAX_BODY:
+            self._send(413 if n > MAX_BODY else 400, b'{"error":"bad length"}', "application/json; charset=utf-8")
             return
         raw = self.rfile.read(n)
         try:
@@ -813,11 +1179,61 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not isinstance(obj, dict):
             self._send(400, b'{"error":"need json object"}', "application/json; charset=utf-8")
             return
-        tmp = DATA.with_suffix(".json.tmp")
-        with _write_lock:
-            tmp.write_bytes(raw)
-            os.replace(tmp, DATA)
-        self._send(200, b'{"ok":true}', "application/json; charset=utf-8")
+        if self.path == "/api/round/next":
+            client_round = obj.get("_round")
+            with _write_lock:
+                try:
+                    prev = read_state()
+                except DataLoadError as e:
+                    self._send_data_error(e)
+                    return
+                if _round_mismatch(prev, client_round):
+                    self._send_json(409, {"error": "round_changed", "message": "轮次已变更，请刷新页面"})
+                    return
+                out = _next_round_state(prev, datetime.now().date(),
+                                        datetime.now().isoformat(timespec="seconds"))
+                try:
+                    write_state(out, backup=True)
+                except DataLoadError as e:
+                    self._send_json(413, {"ok": False, "error": e.code,
+                                          "message": "数据过大，未能开始下一轮"})
+                    return
+                except OSError:
+                    self._send_json(500, {"ok": False})
+                    return
+            body = json.dumps({"ok": True, "state": out}, ensure_ascii=False).encode("utf-8")
+            self._send(200, body, "application/json; charset=utf-8")
+        else:
+            client_round = obj.get("_round")
+            with _write_lock:
+                try:
+                    prev = read_state()
+                except DataLoadError as e:
+                    self._send_data_error(e)
+                    return
+                if _round_mismatch(prev, client_round):
+                    self._send_json(409, {"error": "round_changed", "message": "轮次已变更，请刷新页面"})
+                    return
+                # 轮次元数据由服务端维护，普通保存不能覆盖或清掉
+                prev_meta = prev if isinstance(prev, dict) else {}
+                for k in ("_round", "_history"):
+                    obj.pop(k, None)
+                    if k in prev_meta:
+                        obj[k] = prev_meta[k]
+                try:
+                    raw2 = encode_state(obj)
+                except DataLoadError as e:
+                    self._send_json(413, {"ok": False, "error": e.code,
+                                          "message": "数据过大，未能保存"})
+                    return
+                try:
+                    tmp = DATA.with_suffix(".json.tmp")
+                    tmp.write_bytes(raw2)
+                    os.replace(tmp, DATA)
+                except OSError:
+                    self._send_json(500, {"ok": False})
+                    return
+            self._send(200, b'{"ok":true}', "application/json; charset=utf-8")
         if get_role() == "phone":
             threading.Thread(target=push_phone_data, daemon=True).start()
 
@@ -835,6 +1251,11 @@ if __name__ == "__main__":
     if HOST not in ("127.0.0.1", "localhost", "::1"):
         sys.stderr.write("出于安全考虑，[server] host 只能填 127.0.0.1 / localhost / ::1\n")
         sys.exit(1)
+    if get_role() == "phone":
+        try:
+            ensure_round_initialized()
+        except Exception as e:
+            log(f"round init failed: {e}")
     threading.Thread(target=scheduler_loop, daemon=True).start()
     threading.Thread(target=sync_loop, daemon=True).start()
     threading.Thread(target=phone_sync_loop, daemon=True).start()

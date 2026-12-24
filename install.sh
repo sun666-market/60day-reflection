@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# 60 天反思 Termux 安装脚本（手机或平板通用）
+# 14 天反思 Termux 安装脚本（手机或平板通用）
 # 用法：
 #   bash install.sh --role phone     # 手机（数据源头，可修改）
 #   bash install.sh --role tablet    # 平板（只读，自动同步手机）

@@ -173,7 +173,7 @@ public final class GuardService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL_GUARD)
                 .setSmallIcon(R.drawable.ic_stat_guard)
-                .setContentTitle("60 天专注守护")
+                .setContentTitle("14 天专注守护")
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setContentIntent(pi)
@@ -278,7 +278,7 @@ public final class GuardService extends Service {
         LocalTime lt = LocalTime.now();
         int nowMinute = lt.getHour() * 60 + lt.getMinute();
         GuardPolicy.Decision d = GuardPolicy.evaluate(cfg, pkg, getPackageName(), essential,
-                now, nowMinute, wins, usage);
+                now, nowMinute, wins, usage, PackageUtils.isProtectedApp(this, pkg));
         String label = PackageUtils.label(this, pkg);
 
         if (d.action == GuardPolicy.ALLOW) {

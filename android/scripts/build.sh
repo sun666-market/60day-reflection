@@ -60,8 +60,8 @@ echo "==> aapt2 link"
   --java "$OUT/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 34 \
-  --version-code 1 \
-  --version-name "1.0" \
+  --version-code 2 \
+  --version-name "1.1" \
   --auto-add-overlay
 
 echo "==> javac"
@@ -94,7 +94,7 @@ KPASS="${KEYSTORE_PASS:-android}"
 ALIAS="${KEY_ALIAS:-androiddebugkey}"
 KPASS2="${KEY_PASS:-android}"
 
-OUT_APK="$DIST/reflection60-v1.0.apk"
+OUT_APK="$DIST/reflection60-v1.1.apk"
 echo "==> apksigner"
 "$APKSIGNER" sign --ks "$KS" --ks-pass "pass:$KPASS" --ks-key-alias "$ALIAS" --key-pass "pass:$KPASS2" \
   --out "$OUT_APK" "$OUT/aligned.apk"

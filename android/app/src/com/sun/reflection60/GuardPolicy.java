@@ -21,7 +21,120 @@ public final class GuardPolicy {
     public static final int BLOCK = 1;
     public static final int AWAKE_PROMPT = 2;
 
+    /** These apps can never be removed from the restricted list from settings. */
+    public static final String[] PROTECTED_RESTRICTED = {
+            // 短视频 / 视频娱乐
+            "com.ss.android.ugc.aweme",        // 抖音
+            "com.ss.android.ugc.aweme.lite",   // 抖音极速版
+            "com.ss.android.ugc.live",         // 抖音火山版
+            "com.smile.gifmaker",              // 快手
+            "com.kuaishou.nebula",             // 快手极速版
+            "com.tencent.weishi",              // 腾讯微视
+            "com.ss.android.article.video",    // 西瓜视频
+            "com.baidu.haokan",                // 好看视频
+            "tv.danmaku.bili",                 // 哔哩哔哩
+            "tv.danmaku.bilibilihd",           // 哔哩哔哩HD
+            "com.tencent.qqlive",              // 腾讯视频
+            "com.qiyi.video",                  // 爱奇艺
+            "com.youku.phone",                 // 优酷
+            "com.hunantv.imgo.activity",       // 芒果TV
+            // 小说 / 短剧 / 听书
+            "com.dragon.read",                 // 番茄免费小说
+            "com.xs.fm",                       // 番茄畅听
+            "com.kmxs.reader",                 // 七猫免费小说
+            "com.qidian.QDReader",             // 起点读书
+            "com.shuqi.reader",                // 书旗小说
+            "org.zidong.read",                 // 七猫小说（旧包名）
+            // 游戏（系统分类为 GAME 的会另外自动识别）
+            "com.tencent.tmgp.sgame",          // 王者荣耀
+            "com.tencent.tmgp.pubgmhd",        // 和平精英
+            "com.tencent.tmgp.pubgm",          // 和平精英（旧包名）
+            "com.tencent.jkchess",             // 金铲铲之战
+            "com.tencent.lolm",                // 英雄联盟手游
+            "com.tencent.tmgp.cf",             // 穿越火线
+            "com.tencent.tmgp.speedmobile",    // QQ飞车
+            "com.tencent.KiHan",               // 火影忍者
+            "com.qqgame.hlddz",                // 欢乐斗地主
+            "com.miHoYo.Yuanshen",             // 原神
+            "com.miHoYo.hkrpg",                // 崩坏：星穹铁道
+            "com.miHoYo.Nap",                  // 绝区零
+            "com.miHoYo.bh3",                  // 崩坏3
+            "com.netease.party",               // 蛋仔派对
+            "com.netease.mc",                  // 我的世界（网易）
+            "com.mojang.minecraftpe",          // 我的世界（国际）
+            "com.netease.sky",                 // 光遇
+            "com.netease.dwrg",                // 第五人格
+            "com.netease.onmyoji",             // 阴阳师
+            "com.netease.g78na.gb",            // 梦幻西游
+            "com.supercell.clashofclans",      // 部落冲突
+            "com.supercell.clashroyale",       // 皇室战争
+            "com.supercell.brawlstars",        // 荒野乱斗
+            "com.ChillyRoom.DungeonShooter"    // 元气骑士
+    };
+    /** 名称包含这些关键词的娱乐应用也强制受限（兜底未列出的游戏/小说/短视频）。 */
+    public static final String[] PROTECTED_LABEL_KEYWORDS = {
+            "抖音", "快手", "微视", "短视频", "视频", "直播",
+            "小说", "短剧", "漫画", "听书", "番剧", "书旗", "掌阅", "起点读书", "晋江",
+            "哔哩哔哩",
+            "游戏", "斗地主", "麻将", "棋牌", "消消乐", "传奇", "吃鸡", "三国杀", "狼人杀",
+            "象棋", "台球", "跑酷", "部落冲突", "皇室战争", "蛋仔", "光遇", "第五人格",
+            "阴阳师", "原神", "崩坏", "绝区零", "和平精英", "王者荣耀", "金铲铲", "英雄联盟",
+            "元气骑士", "迷你世界", "我的世界", "植物大战僵尸", "贪吃蛇", "飞车", "火影忍者",
+            "明日方舟", "三角洲行动", "永劫无间"
+    };
+    public static final int PROTECTED_DEFAULT_MINUTES = 20;
+    public static final int PROTECTED_MAX_MINUTES = 120;
+
     private GuardPolicy() {}
+
+    public static boolean isProtectedRestricted(String pkg) {
+        if (pkg == null) return false;
+        for (String p : PROTECTED_RESTRICTED) if (p.equals(pkg)) return true;
+        return false;
+    }
+
+    public static boolean isProtectedByLabel(String label) {
+        if (label == null || label.isEmpty()) return false;
+        String l = label.trim();
+        for (String k : PROTECTED_LABEL_KEYWORDS) if (l.contains(k)) return true;
+        return false;
+    }
+
+    /** Static list OR system GAME category OR entertainment label keyword. */
+    public static boolean isProtectedApp(String pkg, String label, boolean isGame) {
+        return isGame || isProtectedRestricted(pkg) || isProtectedByLabel(label);
+    }
+
+    public static int clampProtectedMinutes(long mins) {
+        if (mins <= 0) return PROTECTED_DEFAULT_MINUTES;
+        return (int) Math.min(PROTECTED_MAX_MINUTES, mins);
+    }
+
+    /** Forces the protected apps to stay restricted with a capped daily base quota. */
+    public static void enforceProtected(JSONObject cfg) {
+        if (cfg == null) return;
+        try {
+            JSONObject restricted = cfg.optJSONObject("restricted");
+            if (restricted == null) restricted = new JSONObject();
+            JSONArray positive = cfg.optJSONArray("positive");
+            JSONArray keptPositive = new JSONArray();
+            Set<String> seen = new HashSet<>();
+            if (positive != null) {
+                for (int i = 0; i < positive.length(); i++) {
+                    String p = positive.optString(i, "");
+                    if (!p.isEmpty() && !isProtectedRestricted(p) && seen.add(p)) keptPositive.put(p);
+                }
+            }
+            for (String pkg : PROTECTED_RESTRICTED) {
+                long cur = restricted.has(pkg)
+                        ? restricted.optLong(pkg, PROTECTED_DEFAULT_MINUTES)
+                        : PROTECTED_DEFAULT_MINUTES;
+                restricted.put(pkg, clampProtectedMinutes(cur));
+            }
+            cfg.put("restricted", restricted);
+            cfg.put("positive", keptPositive);
+        } catch (Exception ignored) { }
+    }
 
     public static final class Decision {
         public final int action;
@@ -65,16 +178,31 @@ public final class GuardPolicy {
     public static Decision evaluate(JSONObject cfg, String pkg, String selfPkg,
                                     Set<String> essential, long nowMs, int nowMinute,
                                     List<int[]> restWindows, Map<String, Long> usageMs) {
+        return evaluate(cfg, pkg, selfPkg, essential, nowMs, nowMinute, restWindows, usageMs, false);
+    }
+
+    public static Decision evaluate(JSONObject cfg, String pkg, String selfPkg,
+                                    Set<String> essential, long nowMs, int nowMinute,
+                                    List<int[]> restWindows, Map<String, Long> usageMs,
+                                    boolean protectedHint) {
         if (cfg == null || pkg == null) return Decision.allow();
         if (pkg.equals(selfPkg) || (essential != null && essential.contains(pkg))) {
             return Decision.allow();
         }
         JSONObject restricted = cfg.optJSONObject("restricted");
         if (restricted == null) restricted = new JSONObject();
-        boolean isRestricted = restricted.has(pkg);
-        long baseMinutes = isRestricted ? restricted.optLong(pkg, 30) : -1;
+        boolean protectedApp = protectedHint || isProtectedRestricted(pkg);
+        boolean isRestricted = protectedApp || restricted.has(pkg);
+        long baseMinutes;
+        if (protectedApp) {
+            long cur = restricted.has(pkg) ? restricted.optLong(pkg, PROTECTED_DEFAULT_MINUTES)
+                    : PROTECTED_DEFAULT_MINUTES;
+            baseMinutes = clampProtectedMinutes(cur);
+        } else {
+            baseMinutes = isRestricted ? restricted.optLong(pkg, 30) : -1;
+        }
         Set<String> positive = positiveSet(cfg);
-        boolean isPositive = positive.contains(pkg);
+        boolean isPositive = !isRestricted && positive.contains(pkg);
 
         long focusUntil = cfg.optLong("focusUntil", 0);
         if (focusUntil > nowMs) {

@@ -21,8 +21,9 @@ import java.util.regex.Pattern;
  * behavior in sync with the Python version (verified against tests/test_smoke.py).
  */
 public final class RestWindows {
-    public static final LocalDate START = LocalDate.parse("2026-12-18");
-    public static final int DAYS = 60;
+    // Legacy fallback used only when data has no _round metadata (old data/tests).
+    public static final LocalDate START = RoundMeta.LEGACY_START;
+    public static final int DAYS = RoundMeta.LEGACY_DAYS;
     private static final String[] REST_WORDS = {"休息", "午休", "午睡", "放松"};
     private static final int SINGLE_REST_MINUTES = 30;
 
@@ -203,12 +204,19 @@ public final class RestWindows {
         return o == null ? new JSONObject() : o;
     }
 
-    /** Returns merged rest windows [startMinute,endMinute] for target date. */
+    /** Returns merged rest windows for target date using the active round in data._round. */
     public static List<int[]> windowsFor(LocalDate target, JSONObject data, JSONObject daily) {
+        RoundMeta.Round round = RoundMeta.active(data);
+        return windowsFor(target, data, daily, round.start, round.days);
+    }
+
+    /** Returns merged rest windows [startMinute,endMinute] for target date in a given round. */
+    public static List<int[]> windowsFor(LocalDate target, JSONObject data, JSONObject daily,
+                                         LocalDate roundStart, int roundDays) {
         List<int[]> out = new ArrayList<>();
-        if (target == null) return out;
-        long day = ChronoUnit.DAYS.between(START, target) + 1;
-        if (day >= 1 && day <= DAYS) {
+        if (target == null || roundStart == null || roundDays < 1) return out;
+        long day = ChronoUnit.DAYS.between(roundStart, target) + 1;
+        if (day >= 1 && day <= roundDays) {
             JSONArray rows = safeObj(data).optJSONArray(String.valueOf(day));
             if (rows != null) {
                 for (int i = 0; i < rows.length(); i++) {
@@ -265,9 +273,15 @@ public final class RestWindows {
         return false;
     }
 
-    /** Same fields as status_payload() in phone/server.py. */
+    /** Same fields as status_payload() in phone/server.py; uses data._round. */
     public static JSONObject statusPayload(LocalDate date, LocalTime time, JSONObject data, JSONObject daily) throws Exception {
-        List<int[]> wins = windowsFor(date, data, daily);
+        RoundMeta.Round round = RoundMeta.active(data);
+        return statusPayload(date, time, data, daily, round.start, round.days);
+    }
+
+    public static JSONObject statusPayload(LocalDate date, LocalTime time, JSONObject data, JSONObject daily,
+                                           LocalDate roundStart, int roundDays) throws Exception {
+        List<int[]> wins = windowsFor(date, data, daily, roundStart, roundDays);
         int totalMin = 0;
         JSONArray wjson = new JSONArray();
         for (int[] w : wins) {

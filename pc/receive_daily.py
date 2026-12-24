@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """接收手机发来的每日反思 Markdown（走 stdin），合并进 Obsidian 的 日记/YYYY-MM-DD.md。
-只替换 <!-- 60天反思:开始 --> 与 <!-- 60天反思:结束 --> 之间的内容，保留手写日记。
+只替换 <!-- 60天反思:开始 --> 与 <!-- 60天反思:结束 --> 之间的内容，保留手写日记（标记文字保留旧名以兼容已有日记）。
 用法：python receive_daily.py --date 2026-12-18 [--vault 路径]"""
 import argparse
 import json

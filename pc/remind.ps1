@@ -1,4 +1,4 @@
-﻿# 60 天反思 电脑桌面提醒：每天定时弹右上角提醒窗 + 系统通知
+﻿# 14 天反思 电脑桌面提醒：每天定时弹右上角提醒窗 + 系统通知
 # 配置从仓库根目录 config.ini 读取（[general] title、[pc] workbook_path、[reminders] reflect）
 param([string]$ConfigPath = "")
 $ErrorActionPreference = 'Stop'
@@ -16,10 +16,10 @@ if (Test-Path $ConfigPath) {
         }
     }
 }
-$title = if ($cfg['general.title']) { $cfg['general.title'] } else { '60 天反思' }
+$title = if ($cfg['general.title']) { $cfg['general.title'] } else { '14 天反思' }
 $reflectTime = if ($cfg['reminders.reflect']) { $cfg['reminders.reflect'] } else { '22:20' }
 $target = $cfg['pc.workbook_path']
-if (-not $target) { $target = Join-Path ([Environment]::GetFolderPath('Desktop')) '60天反思.xlsx' }
+if (-not $target) { $target = Join-Path ([Environment]::GetFolderPath('Desktop')) '14天反思.xlsx' }
 $log = Join-Path $PSScriptRoot 'remind.log'
 
 function Write-Log([string]$msg) {

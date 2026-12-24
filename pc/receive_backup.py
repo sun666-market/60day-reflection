@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""接收手机/平板发来的每周 60 天反思数据备份，写入电脑 backups/data-YYYY-MM-DD.json。
+"""接收手机/平板发来的每周 14 天反思数据备份，写入电脑 backups/data-YYYY-MM-DD.json。
 用法：python receive_backup.py --date YYYY-MM-DD [--dest 目录]
 从 stdin 读 UTF-8 JSON；成功输出 {"ok": true, "path": "..."}。"""
 import argparse

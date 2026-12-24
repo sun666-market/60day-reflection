@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0d0f13">
-<title>60 天反思</title>
+<meta name="theme-color" content="#070b14">
+<title>该干正事了</title>
 <style>
   :root {
     --bg: #0d0f13;
@@ -145,29 +145,112 @@
   #saveState.warn { color: #fbbf24; }
   .lock-btn:disabled, .add-row:disabled { opacity: .45; }
   .cell[readonly], .reflect-input[readonly] { opacity: .85; }
+  .history-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 12px; color: var(--muted); }
+  .history-bar[hidden] { display: none; }
+  .history-label { flex: 1 1 auto; min-width: 0; line-height: 1.4; }
+  .link-btn { flex: 0 0 auto; border: 1px solid #2c3b52; background: #1b2432; color: #bfdbfe; border-radius: 8px; padding: 5px 10px; font-family: inherit; font-size: 12px; font-weight: 600; }
+  .end-actions { display: flex; flex-direction: column; gap: 10px; margin: 14px 10px 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  .end-actions[hidden] { display: none; }
+  .end-btn { display: block; width: 100%; padding: 13px 12px; border-radius: 12px; border: 1px solid #2c3b52; background: #1b2432; color: #e8ebf0; font-family: inherit; font-size: 14px; font-weight: 700; line-height: 1.5; text-align: center; }
+  .end-btn:active { filter: brightness(1.2); }
+  .end-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .end-btn.danger { background: linear-gradient(135deg, #991b1b, #dc2626); border-color: #ef4444; color: #fff; }
+  .end-btn:disabled { opacity: .45; }
+  .modal-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .68); display: flex; align-items: center; justify-content: center; padding: 18px; }
+  .modal-backdrop[hidden] { display: none; }
+  .modal { width: 100%; max-width: 420px; max-height: 82vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; box-shadow: 0 18px 50px rgba(0, 0, 0, .5); }
+  .modal h3 { margin: 0 0 8px; font-size: 17px; }
+  .modal p { margin: 0 0 12px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+  .modal-btn { display: block; width: 100%; margin-top: 9px; padding: 11px 12px; border-radius: 10px; border: 1px solid #2c3b52; background: #1b2432; color: #e8ebf0; font-family: inherit; font-size: 13.5px; font-weight: 600; }
+  .modal-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .modal-msg { margin-top: 10px; min-height: 18px; font-size: 12px; color: #86efac; line-height: 1.5; word-break: break-all; }
+  .modal-msg.warn { color: #fbbf24; }
+  .history-item { border: 1px solid var(--line-soft); border-radius: 12px; padding: 10px; margin-bottom: 10px; background: var(--panel-2); }
+  .history-item-title { font-size: 13.5px; font-weight: 700; margin-bottom: 3px; }
+  .history-item-sub { font-size: 11.5px; color: var(--muted); margin-bottom: 8px; line-height: 1.4; }
+  .history-item-actions { display: flex; gap: 8px; }
+  .history-item-actions .modal-btn { margin-top: 0; flex: 1; padding: 9px 6px; font-size: 12.5px; }
+
+  /* ===== 该干正事了 · 夜跑霓虹 ===== */
+  :root { --bg: #070b14; --panel: #0d1526; --panel-2: #111c33; --line: #22314d; --line-soft: #18243c;
+    --text: #eef4ff; --muted: #8fa3c4; --accent: #c6ff3d; --accent-soft: rgba(198, 255, 61, .14); }
+  html, body { background: var(--bg); }
+  body { background: radial-gradient(900px 420px at 88% -8%, rgba(198, 255, 61, .12), transparent 62%),
+    radial-gradient(700px 380px at -10% 18%, rgba(56, 189, 248, .10), transparent 60%),
+    linear-gradient(180deg, #070b14 0%, #091120 55%, #070b14 100%); background-attachment: fixed; }
+  .top { background: rgba(7, 11, 20, .9); border-bottom-color: rgba(198, 255, 61, .16); }
+  h1 { color: var(--accent); text-shadow: 0 0 18px rgba(198, 255, 61, .35); letter-spacing: 1px; font-size: 24px; }
+  .sub { color: var(--muted); }
+  .today-badge { border-color: rgba(198, 255, 61, .45); background: rgba(198, 255, 61, .12); color: var(--accent);
+    box-shadow: 0 0 14px rgba(198, 255, 61, .12); }
+  .day-chip { background: var(--panel); border-color: var(--line); border-radius: 14px; }
+  .day-chip b { color: #dbe6fa; }
+  .day-chip.today:not(.selected)::after { background: var(--accent); box-shadow: 0 0 8px rgba(198, 255, 61, .85); }
+  .day-chip.selected { background: var(--accent); border-color: var(--accent);
+    box-shadow: 0 6px 20px rgba(198, 255, 61, .35), 0 0 0 1px rgba(198, 255, 61, .3); }
+  .day-chip.selected b, .day-chip.selected span { color: #0a1020; }
+  .sheet { background: linear-gradient(180deg, rgba(17, 28, 51, .96), rgba(11, 18, 32, .96)); border-color: var(--line);
+    border-radius: 20px; box-shadow: 0 18px 44px rgba(0, 0, 0, .45), 0 0 0 1px rgba(198, 255, 61, .05),
+    inset 0 1px 0 rgba(255, 255, 255, .04); }
+  .date-title { background: linear-gradient(135deg, rgba(198, 255, 61, .16), rgba(56, 189, 248, .08) 55%, rgba(13, 21, 38, .9));
+    color: #f4ffd9; border-bottom-color: var(--line); }
+  .lock-bar { background: rgba(7, 11, 20, .55); border-bottom-color: var(--line-soft); }
+  .lock-btn { background: var(--accent); border-color: var(--accent); color: #0a1020; border-radius: 12px;
+    box-shadow: 0 4px 14px rgba(198, 255, 61, .22); }
+  .lock-btn.locked { background: #131f36; color: #9fb3cc; border-color: #2a3b5a; box-shadow: none; }
+  .thead { background: rgba(7, 11, 20, .6); color: #9fb3cc; border-bottom-color: var(--line); }
+  .row:nth-child(even) { background: rgba(198, 255, 61, .025); }
+  .c-no { color: #7f93b3; }
+  .cell:focus { background: rgba(198, 255, 61, .06); }
+  .cell::placeholder, .reflect-input::placeholder { color: #4d6080; }
+  .reflect-box { background: rgba(7, 11, 20, .32); border-top-color: var(--line); }
+  .reflect-title { color: #dbe6fa; }
+  .reflect-input { background: #0a1222; border-color: var(--line); border-radius: 14px; }
+  .reflect-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(198, 255, 61, .12); background: rgba(198, 255, 61, .04); }
+  .add-row { border-color: rgba(198, 255, 61, .38); background: rgba(198, 255, 61, .05); color: var(--accent); border-radius: 14px; }
+  .add-row:active { background: rgba(198, 255, 61, .14); }
+  .footer-tip { color: #6f82a1; }
+  #saveState { color: var(--accent); }
+  .history-bar { background: var(--panel); border-color: var(--line); border-radius: 12px; }
+  .link-btn { border-color: rgba(198, 255, 61, .35); background: rgba(198, 255, 61, .09); color: var(--accent); border-radius: 10px; }
+  .end-actions { border-top-color: rgba(198, 255, 61, .2); }
+  .end-btn { background: #111c33; border-color: var(--line); color: var(--text); border-radius: 14px; }
+  .end-btn.primary { background: var(--accent); border-color: var(--accent); color: #0a1020;
+    box-shadow: 0 8px 24px rgba(198, 255, 61, .32); }
+  .end-btn.danger { background: linear-gradient(135deg, #ff5f6d, #ff2e63); border-color: #ff7a85; color: #fff;
+    box-shadow: 0 8px 22px rgba(255, 46, 99, .28); }
+  .modal { background: #0d1526; border-color: #243659; border-radius: 20px; }
+  .modal-btn { background: #111c33; border-color: #2a3b5a; color: var(--text); border-radius: 12px; }
+  .modal-btn.primary { background: var(--accent); border-color: var(--accent); color: #0a1020; }
+  .history-item { background: #0a1222; border-color: var(--line); border-radius: 14px; }
 </style>
 </head>
 <body>
 <header class="top">
   <div class="top-row">
     <div>
-      <h1>60 天反思</h1>
-      <div class="sub" id="subtitle">2026.12.18 – 2027.02.15 · 每天一页</div>
+      <h1>该干正事了</h1>
+      <div class="sub" id="subtitle">14 天反思 · 每天一页</div>
     </div>
     <button class="today-badge" id="todayBadge" type="button">今天</button>
+  </div>
+  <div class="history-bar" id="historyBar" hidden>
+    <span class="history-label" id="historyLabel"></span>
+    <button class="link-btn" id="backCurrentBtn" type="button" hidden>返回当前轮次</button>
+    <button class="link-btn" id="historyBtn" type="button">历史轮次</button>
   </div>
   <nav class="days" id="days" aria-label="选择日期"></nav>
 </header>
 <main>
   <section class="sheet">
-    <div class="date-title" id="dateTitle">日期：12.18</div>
+    <div class="date-title" id="dateTitle">日期：1.1</div>
     <div class="lock-bar">
       <button class="lock-btn" id="lockBtn" type="button">启动计划</button>
       <span class="lock-hint" id="lockHint">启动后「计划做什么」不能修改</span>
     </div>
     <div class="thead">
       <div>序号</div>
-      <div id="thContent">内容12.18</div>
+      <div id="thContent">内容1.1</div>
       <div>备注</div>
     </div>
     <div id="rows"></div>
@@ -178,116 +261,297 @@
   </section>
   <button class="add-row" id="addRow" type="button">＋ 加一行</button>
   <div class="footer-tip">内容写「时间 任务」会自动到点提醒，例：14:00 写作业<br>电脑 Obsidian「每日主线」里带时间的任务也会同步提醒<br>备注 = 实际做了什么 · 下面空白处写每日反思 · 改动自动保存 · <span id="saveState">已保存</span></div>
+  <div class="end-actions" id="endActions" hidden>
+    <button class="end-btn primary" id="exportBtn" type="button">导出成文件</button>
+    <button class="end-btn danger" id="nextRoundBtn" type="button">如果你不愿意成为废物，就按下这个开始下一轮吧</button>
+  </div>
 </main>
+<div class="modal-backdrop" id="exportModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+    <h3 id="exportTitle">导出成文件</h3>
+    <p id="exportDesc"></p>
+    <button class="modal-btn primary" id="exportMdBtn" type="button">导出 Markdown（可读）</button>
+    <button class="modal-btn" id="exportJsonBtn" type="button">导出 JSON（备份）</button>
+    <button class="modal-btn" id="exportCancelBtn" type="button">取消</button>
+    <div class="modal-msg" id="exportMsg"></div>
+  </div>
+</div>
+<div class="modal-backdrop" id="historyModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="historyTitle">
+    <h3 id="historyTitle">历史轮次</h3>
+    <p>历史轮次只读保留，可以查看或导出成 Markdown / JSON。</p>
+    <div id="historyList"></div>
+    <button class="modal-btn" id="historyCloseBtn" type="button">关闭</button>
+  </div>
+</div>
 <script>
 (function () {
   'use strict';
 
-  var START_Y = 2026, START_M = 11, START_D = 18;
-  var N = 60;
+  var ROUND_DAYS = 14;
+  var _now0 = new Date();
+  var START_Y = _now0.getFullYear(), START_M = _now0.getMonth(), START_D = _now0.getDate();
+  var N = ROUND_DAYS;
+  var ROUND_NO = 1;
+  var TITLE = '该干正事了';
   var MIN_ROWS = 12;
   var state = {};
   var current = 1;
   var saveTimer = null;
   var retryTimer = null;
-  var STORE_KEY = 'reflect_current';
-  var DIRTY_KEY = 'reflect_dirty';
+  var STORE_KEY = 'reflect14_current';
+  var DIRTY_KEY = 'reflect14_dirty';
+  var DAY_KEY = 'reflect14_day';
+  var DAY_ON_KEY = 'reflect14_day_on';
   var readonly = false;
+  var loaded = false;
+  var saveVersion = 0;
+  var savedVersion = 0;
+  var savingPromise = null;
   var lastDataText = '';
+  var viewingHistory = -1;
+  var pendingExportHistory = -1;
 
-  var daysEl = document.getElementById('days');
-  var rowsEl = document.getElementById('rows');
-  var dateTitle = document.getElementById('dateTitle');
-  var thContent = document.getElementById('thContent');
-  var todayBadge = document.getElementById('todayBadge');
-  var saveState = document.getElementById('saveState');
-  var reflectionEl = document.getElementById('reflection');
-  var lockBtn = document.getElementById('lockBtn');
-  var lockHint = document.getElementById('lockHint');
-  var addRowBtn = document.getElementById('addRow');
-  var subtitleEl = document.getElementById('subtitle');
+  function $(id) { return document.getElementById(id); }
+  var daysEl = $('days'), rowsEl = $('rows'), dateTitle = $('dateTitle'), thContent = $('thContent');
+  var todayBadge = $('todayBadge'), saveState = $('saveState'), reflectionEl = $('reflection');
+  var lockBtn = $('lockBtn'), lockHint = $('lockHint'), addRowBtn = $('addRow');
+  var subtitleEl = $('subtitle');
+  var historyBar = $('historyBar'), historyLabel = $('historyLabel');
+  var historyBtn = $('historyBtn'), backCurrentBtn = $('backCurrentBtn');
+  var endActions = $('endActions'), exportBtn = $('exportBtn'), nextRoundBtn = $('nextRoundBtn');
+  var exportModal = $('exportModal'), exportTitle = $('exportTitle'), exportDesc = $('exportDesc');
+  var exportMdBtn = $('exportMdBtn'), exportJsonBtn = $('exportJsonBtn'), exportCancelBtn = $('exportCancelBtn');
+  var exportMsg = $('exportMsg');
+  var historyModal = $('historyModal'), historyListEl = $('historyList'), historyCloseBtn = $('historyCloseBtn');
 
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function parseIsoDate(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ''));
+    if (!m) return null;
+    var y = Number(m[1]), mo = Number(m[2]) - 1, d = Number(m[3]);
+    var dt = new Date(y, mo, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo || dt.getDate() !== d) return null;
+    return { y: y, m: mo, d: d };
+  }
+  function fmtIsoDate(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function fmtYmd(d) { return d.getFullYear() + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()); }
+  function fmtDateTime(d) {
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' +
+      pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+  }
+  function addDaysDate(base, offset) { return new Date(base.getFullYear(), base.getMonth(), base.getDate() + offset); }
+  function daysBetween(start, now) {
+    return Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) -
+      Date.UTC(start.y, start.m, start.d)) / 86400000);
+  }
+  function activeStartParts() { return { y: START_Y, m: START_M, d: START_D }; }
+  function activeStartIso() { return START_Y + '-' + pad2(START_M + 1) + '-' + pad2(START_D); }
+
+  function historyList() {
+    var h = state && state._history;
+    return Array.isArray(h) ? h : [];
+  }
+  function viewRound() {
+    if (viewingHistory >= 0) {
+      var h = historyList()[viewingHistory];
+      if (h && typeof h === 'object') {
+        var p = parseIsoDate(h.start);
+        var d = Number(h.days);
+        if (p && Math.floor(d) === d && d >= 1 && d <= 366) {
+          return { no: Number(h.no) || 0, start: p, days: d,
+            data: (h.data && typeof h.data === 'object') ? h.data : {}, archived: true, historyIndex: viewingHistory };
+        }
+      }
+    }
+    return { no: ROUND_NO, start: activeStartParts(), days: N, data: state, archived: false, historyIndex: -1 };
+  }
   function dateFor(day) {
-    return new Date(START_Y, START_M, START_D + day - 1);
+    var vr = viewRound();
+    return new Date(vr.start.y, vr.start.m, vr.start.d + day - 1);
   }
   function label(day) {
     var d = dateFor(day);
-    return (d.getMonth() + 1) + '.' + String(d.getDate()).padStart(2, '0');
+    return (d.getMonth() + 1) + '.' + pad2(d.getDate());
   }
   function shortDate(day) {
     var d = dateFor(day);
     return (d.getMonth() + 1) + '.' + d.getDate();
   }
-  function todayDay() {
-    var now = new Date();
-    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    var start = new Date(START_Y, START_M, START_D);
-    var diff = Math.round((today - start) / 86400000) + 1;
+  function activeTodayDay() {
+    var diff = daysBetween(activeStartParts(), new Date()) + 1;
     return (diff >= 1 && diff <= N) ? diff : null;
   }
+  function activeExpired() {
+    return daysBetween(activeStartParts(), new Date()) + 1 > N;
+  }
+  function defaultActiveDay() {
+    var t = activeTodayDay();
+    if (t) return t;
+    if (activeExpired()) return N;
+    return 1;
+  }
+  function todayKey() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function isReadOnly() { return readonly || viewingHistory >= 0; }
+
+  function applyMeta(meta) {
+    if (!meta || typeof meta !== 'object') return;
+    var p = parseIsoDate(meta.start_date || meta.start);
+    if (p) { START_Y = p.y; START_M = p.m; START_D = p.d; }
+    var days = Number(meta.days);
+    if (Math.floor(days) === days && days >= 1 && days <= 366) N = days;
+    var rn = Number(meta.round);
+    if (Math.floor(rn) === rn && rn >= 1) ROUND_NO = rn;
+    if (meta.title) {
+      var mt = String(meta.title).replace(/60\s*天/g, '14 天').trim();
+      TITLE = (!mt || /^14\s*天反思$/.test(mt)) ? '该干正事了' : mt;
+    }
+    readonly = !!(meta && meta.role === 'tablet');
+  }
+  function syncRoundFromState() {
+    if (!state || typeof state !== 'object' || Array.isArray(state)) state = {};
+    var r = state._round;
+    if (r && typeof r === 'object') {
+      var p = parseIsoDate(r.start);
+      var d = Number(r.days);
+      var no = Number(r.no);
+      if (p && Math.floor(d) === d && d >= 1 && d <= 366) { START_Y = p.y; START_M = p.m; START_D = p.d; N = d; }
+      if (Math.floor(no) === no && no >= 1) ROUND_NO = no;
+    }
+  }
+  function roundSig(obj) {
+    var r = obj && obj._round;
+    if (!r || typeof r !== 'object') return '';
+    return [r.no, r.start, r.days, historyListOf(obj).length].join('|');
+  }
+  function historyListOf(obj) {
+    var h = obj && obj._history;
+    return Array.isArray(h) ? h : [];
+  }
+
+  var STORE_KEY_CURRENT = STORE_KEY;
+  var DIRTY_KEY_CURRENT = DIRTY_KEY;
+  function lsGetStore() { try { return localStorage.getItem(STORE_KEY_CURRENT); } catch (e) { return null; } }
+  function lsSetStore(v) { try { localStorage.setItem(STORE_KEY_CURRENT, v); } catch (e) { } }
+  function lsGetDirty() { try { return localStorage.getItem(DIRTY_KEY_CURRENT) === '1'; } catch (e) { return false; } }
+  function lsSetDirty() { try { localStorage.setItem(DIRTY_KEY_CURRENT, '1'); } catch (e) { } }
+  function lsClearDirty() { try { localStorage.removeItem(DIRTY_KEY_CURRENT); } catch (e) { } }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { } }
 
   function setStatus(text, warn) {
     saveState.textContent = text;
     saveState.className = warn ? 'warn' : '';
   }
 
-  function fmtDate(d) {
-    return d.getFullYear() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0');
-  }
-  function applyMeta(meta) {
-    if (!meta) return;
-    var parts = String(meta.start_date || '').split('-');
-    if (parts.length === 3) {
-      START_Y = Number(parts[0]);
-      START_M = Number(parts[1]) - 1;
-      START_D = Number(parts[2]);
+  async function fetchTimeout(url, opts, ms) {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, ms || 6000);
+    try {
+      var o = Object.assign({}, opts || {});
+      o.signal = ctrl.signal;
+      return await fetch(url, o);
+    } finally {
+      clearTimeout(timer);
     }
-    if (meta.days) N = Number(meta.days);
-    if (meta.title) {
-      document.querySelector('h1').textContent = meta.title;
-      document.title = meta.title;
-    }
-    subtitleEl.textContent = fmtDate(dateFor(1)) + ' – ' + fmtDate(dateFor(N)) + ' · 每天一页';
   }
 
+  async function httpErrorInfo(res) {
+    var code = '', message = '';
+    try {
+      var j = await res.json();
+      code = j && j.error ? String(j.error) : '';
+      message = j && j.message ? String(j.message) : '';
+    } catch (_) { }
+    return { code: code, message: message || ('服务器返回 ' + res.status), fatal: res.status === 413 || res.status >= 500 };
+  }
+  function fatalError(msg) { var e = new Error(msg); e.fatal = true; return e; }
+  function mergeEditable(serverState, localState) {
+    if (!serverState || typeof serverState !== 'object' || !localState || typeof localState !== 'object') return serverState;
+    if (localState._reflect && typeof localState._reflect === 'object' && !Array.isArray(localState._reflect)) {
+      var sr = (serverState._reflect && typeof serverState._reflect === 'object' && !Array.isArray(serverState._reflect)) ? serverState._reflect : {};
+      Object.keys(localState._reflect).forEach(function (k) { sr[k] = localState._reflect[k]; });
+      serverState._reflect = sr;
+    }
+    Object.keys(localState).forEach(function (k) {
+      if (k.charAt(0) === '_' || !Array.isArray(localState[k])) return;
+      var sarr = serverState[k];
+      if (!Array.isArray(sarr)) return;
+      for (var i = 0; i < localState[k].length && i < sarr.length; i++) {
+        var lr = localState[k][i], dr = sarr[i];
+        if (lr && dr && typeof lr === 'object' && typeof dr === 'object' && typeof lr.remark === 'string') dr.remark = lr.remark;
+      }
+    });
+    return serverState;
+  }
+  async function refreshRole() {
+    try {
+      var r = await fetchTimeout('/api/role', { cache: 'no-store' }, 4000);
+      if (r.ok) {
+        var j = await r.json();
+        readonly = !!(j && j.role === 'tablet');
+      }
+    } catch (e) { }
+  }
+
+  function viewData() { return viewRound().data; }
   function getRows(day) {
+    var data = viewData();
     var key = String(day);
-    if (!Array.isArray(state[key])) state[key] = [];
-    var arr = state[key];
+    if (!Array.isArray(data[key])) data[key] = [];
+    var arr = data[key];
     while (arr.length < MIN_ROWS) arr.push({ content: '', remark: '' });
     return arr;
   }
-
   function reflectMap() {
-    if (!state._reflect || typeof state._reflect !== 'object' || Array.isArray(state._reflect)) state._reflect = {};
-    return state._reflect;
+    var data = viewData();
+    if (!data._reflect || typeof data._reflect !== 'object' || Array.isArray(data._reflect)) data._reflect = {};
+    return data._reflect;
   }
   function getReflection(day) {
     var v = reflectMap()[String(day)];
     return typeof v === 'string' ? v : '';
   }
   function setReflection(day, value) {
+    if (isReadOnly()) return;
     reflectMap()[String(day)] = value;
   }
   function lockedMap() {
-    if (!state._locked || typeof state._locked !== 'object' || Array.isArray(state._locked)) state._locked = {};
-    return state._locked;
+    var data = viewData();
+    if (!data._locked || typeof data._locked !== 'object' || Array.isArray(data._locked)) data._locked = {};
+    return data._locked;
   }
-  function isLocked(day) {
-    return !!lockedMap()[String(day)];
-  }
+  function isLocked(day) { return !!lockedMap()[String(day)]; }
+
   function renderLockUI(day) {
     var locked = isLocked(day);
-    lockBtn.textContent = locked ? '已启动 · 计划已锁' : '启动计划';
+    lockBtn.textContent = locked ? '已启动 · 计划已锁（点击解锁）' : '启动计划';
     lockBtn.classList.toggle('locked', locked);
+    if (viewingHistory >= 0) {
+      lockBtn.disabled = true;
+      addRowBtn.disabled = true;
+      lockHint.textContent = '正在查看历史轮次（只读）；返回当前轮次后可继续填写';
+      return;
+    }
+    if (!loaded) {
+      lockBtn.disabled = true;
+      addRowBtn.disabled = true;
+      lockHint.textContent = '正在连接服务器，连上后才能修改';
+      return;
+    }
     if (readonly) {
       lockBtn.disabled = true;
       addRowBtn.disabled = true;
       lockHint.textContent = '平板只读，自动同步手机；修改请到手机';
       return;
     }
-    lockHint.textContent = locked ? '「计划做什么」已锁定，实际和反思仍可修改' : '启动后「计划做什么」不能修改';
+    lockBtn.disabled = false;
     addRowBtn.disabled = locked;
+    lockHint.textContent = locked ? '「计划做什么」已锁定，实际和反思仍可修改' : '启动后「计划做什么」不能修改';
   }
 
   function autosize(ta) {
@@ -295,32 +559,200 @@
     ta.style.height = Math.max(ta.scrollHeight, 42) + 'px';
   }
 
+  function persistLocal() {
+    lsSetStore(JSON.stringify(state));
+    lsSetDirty();
+  }
   function queueSave() {
-    setStatus('保存中…');
+    if (isReadOnly() || !loaded) return;
+    saveVersion++;
+    persistLocal();
+    setStatus('保存中…', false);
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(saveNow, 350);
+    saveTimer = setTimeout(function () { saveNow(); }, 350);
   }
 
-  async function saveNow() {
-    if (readonly) { setStatus('平板只读', false); return; }
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { }
+  function saveNow() {
+    if (isReadOnly()) {
+      if (!readonly && viewingHistory >= 0 && saveVersion !== savedVersion) {
+        setStatus('正在查看历史（返回后继续保存）', false);
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(function () { saveNow(); }, 1500);
+      } else {
+        setStatus(readonly ? '只读' : '正在查看历史（只读）', false);
+      }
+      return Promise.resolve(saveVersion === savedVersion);
+    }
+    if (!loaded) { setStatus('正在连接服务器…', true); return Promise.resolve(false); }
+    clearTimeout(saveTimer);
+    if (savingPromise) {
+      return savingPromise.then(function (v) {
+        if (!v) return false;
+        return saveVersion !== savedVersion ? saveNow() : true;
+      }, function () { return false; });
+    }
+    savingPromise = (async function () {
+      while (true) {
+        var ok = await doSaveOnce();
+        if (!ok) return false;
+        if (saveVersion === savedVersion) return true;
+        persistLocal();
+        setStatus('保存中…', false);
+      }
+    })();
+    savingPromise = savingPromise.then(function (v) {
+      savingPromise = null;
+      return v;
+    }, function (e) {
+      savingPromise = null;
+      throw e;
+    });
+    return savingPromise;
+  }
+
+  async function reloadServerState(statusText, isRoundChange) {
+    var verBefore = saveVersion;
+    var localBefore = state;
     try {
-      var res = await fetch('/api/data', {
+      var r2 = await fetchTimeout('/api/data', { cache: 'no-store' }, 5000);
+      if (!r2.ok) return false;
+      var data2 = await r2.json();
+      var serverState = (data2 && typeof data2 === 'object' && !Array.isArray(data2)) ? data2 : {};
+      var editedDuringReload = saveVersion !== verBefore && !isRoundChange && !readonly;
+      state = editedDuringReload ? mergeEditable(serverState, localBefore) : serverState;
+      viewingHistory = -1;
+      syncRoundFromState();
+      lastDataText = JSON.stringify(serverState);
+      lsSetStore(JSON.stringify(state));
+      clearTimeout(retryTimer);
+      retryTimer = null;
+      if (editedDuringReload) {
+        lsSetDirty();
+        savedVersion = verBefore;
+        buildDays();
+        selectDay(Math.min(current, viewRound().days), false);
+        setStatus('已恢复服务器内容，正在保存你的新输入…', true);
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(function () { saveNow(); }, 100);
+      } else {
+        lsClearDirty();
+        savedVersion = saveVersion;
+        buildDays();
+        selectDay(isRoundChange ? defaultActiveDay() : Math.min(current, viewRound().days), false);
+        setStatus(statusText, false);
+      }
+      return true;
+    } catch (e2) { return false; }
+  }
+
+  async function doSaveOnce() {
+    var myVersion = saveVersion;
+    persistLocal();
+    try {
+      var res = await fetchTimeout('/api/data', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(state)
-      });
-      if (!res.ok) throw new Error('bad status');
-      try { localStorage.removeItem(DIRTY_KEY); } catch (e) { }
-      clearTimeout(retryTimer);
-      retryTimer = null;
-      setStatus('已保存', false);
+      }, 8000);
+      if (res.status === 409) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+        var errCode = '';
+        try { var errBody = await res.json(); errCode = errBody && errBody.error ? String(errBody.error) : ''; } catch (_) { }
+        var reloaded;
+        if (errCode === 'round_changed') {
+          setStatus('轮次已变化，正在同步最新内容…', true);
+          reloaded = await reloadServerState('已同步最新轮次', true);
+        } else if (errCode === 'readonly') {
+          setStatus('平板只读，正在同步手机内容…', true);
+          reloaded = await reloadServerState('已同步手机', false);
+        } else {
+          setStatus('计划已锁定，正在恢复服务器内容…', true);
+          reloaded = await reloadServerState('已恢复锁定内容', false);
+        }
+        if (!reloaded) {
+          clearTimeout(retryTimer);
+          retryTimer = setTimeout(function () { saveNow(); }, 3000);
+        }
+        return false;
+      }
+      if (!res.ok) {
+        var he = await httpErrorInfo(res);
+        if (he.fatal) throw fatalError('保存失败：' + he.message + '（已停止自动重试）');
+        throw new Error(he.message);
+      }
+      savedVersion = myVersion;
+      if (saveVersion === myVersion) {
+        lsClearDirty();
+        clearTimeout(retryTimer);
+        retryTimer = null;
+        setStatus('已保存', false);
+      }
+      return true;
     } catch (e) {
-      try { localStorage.setItem(DIRTY_KEY, '1'); } catch (_) { }
+      lsSetDirty();
+      if (e && e.fatal) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+        setStatus(e.message, true);
+        return false;
+      }
       setStatus('已存本机（待同步）', true);
       clearTimeout(retryTimer);
-      retryTimer = setTimeout(saveNow, 5000);
+      retryTimer = setTimeout(function () { saveNow(); }, 5000);
+      return false;
     }
+  }
+
+  async function flushSave() {
+    if (isReadOnly() || !loaded) return false;
+    clearTimeout(saveTimer);
+    try { return await saveNow(); } catch (e) { return false; }
+  }
+
+  function updateHistoryBar() {
+    var hist = historyList();
+    var show = hist.length > 0 || viewingHistory >= 0;
+    historyBar.hidden = !show;
+    if (!show) return;
+    if (viewingHistory >= 0) {
+      historyLabel.textContent = '正在查看历史第 ' + viewRound().no + ' 轮（只读）';
+      backCurrentBtn.hidden = false;
+      historyBtn.hidden = true;
+    } else {
+      historyLabel.textContent = '已保存 ' + hist.length + ' 个历史轮次';
+      backCurrentBtn.hidden = true;
+      historyBtn.hidden = false;
+    }
+  }
+
+  function updateHeader() {
+    var vr = viewRound();
+    var startD = dateFor(1), endD = dateFor(vr.days);
+    var h1 = document.querySelector('h1');
+    if (h1) h1.textContent = TITLE;
+    document.title = TITLE;
+    if (viewingHistory >= 0) {
+      subtitleEl.textContent = '14 天反思 · 历史 · 第 ' + vr.no + ' 轮 · ' + fmtYmd(startD) + ' – ' + fmtYmd(endD) + '（' + vr.days + ' 天）';
+      todayBadge.textContent = '返回当前轮次';
+    } else {
+      subtitleEl.textContent = '14 天反思 · ' + fmtYmd(startD) + ' – ' + fmtYmd(endD) + ' · 第 ' + ROUND_NO + ' 轮' +
+        (readonly ? ' · 平板只读（同步手机）' : '');
+      var t = activeTodayDay();
+      if (t) todayBadge.textContent = '今天 · 第 ' + t + ' 天';
+      else if (activeExpired()) todayBadge.textContent = '本轮已结束';
+      else todayBadge.textContent = '共 ' + N + ' 天';
+    }
+    updateHistoryBar();
+  }
+
+  function renderEndActions() {
+    var show = viewingHistory < 0 && current === N;
+    endActions.hidden = !show;
+    if (!show) return;
+    exportBtn.disabled = !loaded;
+    nextRoundBtn.disabled = readonly || !loaded;
+    nextRoundBtn.textContent = '如果你不愿意成为废物，就按下这个开始下一轮吧';
   }
 
   function selectDay(day, fromUser) {
@@ -339,7 +771,17 @@
     renderRows();
     renderLockUI(day);
     reflectionEl.value = getReflection(day);
-    if (fromUser) { clearTimeout(saveTimer); saveNow(); }
+    reflectionEl.readOnly = isReadOnly() || !loaded;
+    if (fromUser && viewingHistory < 0) {
+      lsSet(DAY_KEY, String(day));
+      lsSet(DAY_ON_KEY, todayKey());
+    }
+    if (fromUser && viewingHistory < 0 && !readonly && loaded) {
+      clearTimeout(saveTimer);
+      saveNow();
+    }
+    updateHeader();
+    renderEndActions();
   }
 
   function makeCell(field, placeholder, item, rowNumber) {
@@ -350,11 +792,13 @@
     ta.placeholder = placeholder;
     ta.setAttribute('aria-label', '第' + rowNumber + '行' + placeholder);
     ta.addEventListener('input', function () {
+      if (isReadOnly()) return;
       item[field] = ta.value;
       autosize(ta);
       queueSave();
     });
     ta.addEventListener('blur', function () {
+      if (isReadOnly()) return;
       if (ta.value !== (item[field] || '')) { item[field] = ta.value; queueSave(); }
     });
     return ta;
@@ -374,17 +818,14 @@
       no.textContent = String(i + 1);
       var ta1 = makeCell('content', '计划做什么', item, i + 1);
       var ta2 = makeCell('remark', '实际做了什么', item, i + 1);
-      if (locked) {
+      if (locked || isReadOnly() || !loaded) {
         ta1.readOnly = true;
         ta1.classList.add('locked');
         ta1.setAttribute('aria-readonly', 'true');
       }
-      if (readonly) {
-        ta1.readOnly = true;
+      if (isReadOnly() || !loaded) {
         ta2.readOnly = true;
-        ta1.classList.add('locked');
         ta2.classList.add('locked');
-        ta1.setAttribute('aria-readonly', 'true');
         ta2.setAttribute('aria-readonly', 'true');
       }
       row.appendChild(no);
@@ -399,9 +840,11 @@
   }
 
   function buildDays() {
-    var t = todayDay();
+    daysEl.innerHTML = '';
+    var vr = viewRound();
+    var t = viewingHistory < 0 ? activeTodayDay() : null;
     var frag = document.createDocumentFragment();
-    for (var i = 1; i <= N; i++) {
+    for (var i = 1; i <= vr.days; i++) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'day-chip' + (i === t ? ' today' : '');
@@ -415,88 +858,456 @@
     daysEl.appendChild(frag);
   }
 
+  function showHistory(index) {
+    var hist = historyList();
+    if (index !== -1 && !(index >= 0 && index < hist.length)) return;
+    if (index >= 0 && !isReadOnly()) {
+      clearTimeout(saveTimer);
+      saveNow();
+    }
+    var wasHistory = viewingHistory;
+    viewingHistory = index;
+    buildDays();
+    var day = index < 0 ? defaultActiveDay() : 1;
+    selectDay(day, false);
+    if (index < 0 && wasHistory >= 0 && !readonly && loaded && saveVersion !== savedVersion) {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(function () { saveNow(); }, 0);
+    }
+  }
+
+  function closeHistoryModal() { historyModal.hidden = true; }
+  function openHistoryModal() {
+    renderHistoryList();
+    historyModal.hidden = false;
+  }
+  function renderHistoryList() {
+    historyListEl.innerHTML = '';
+    var hist = historyList();
+    if (!hist.length) {
+      var empty = document.createElement('p');
+      empty.textContent = '还没有历史轮次。';
+      historyListEl.appendChild(empty);
+      return;
+    }
+    for (var i = hist.length - 1; i >= 0; i--) {
+      (function (idx) {
+        var h = hist[idx] || {};
+        var item = document.createElement('div');
+        item.className = 'history-item';
+        var title = document.createElement('div');
+        title.className = 'history-item-title';
+        title.textContent = '第 ' + (Number(h.no) || '?') + ' 轮' + (h.legacy ? ' · 旧版' : '');
+        var sub = document.createElement('div');
+        sub.className = 'history-item-sub';
+        sub.textContent = (h.start || '?') + ' 至 ' + (h.end || '?') + ' · ' + (Number(h.days) || '?') + ' 天' +
+          (h.archivedAt ? ' · 归档于 ' + String(h.archivedAt).replace('T', ' ') : '');
+        var actions = document.createElement('div');
+        actions.className = 'history-item-actions';
+        var viewBtn = document.createElement('button');
+        viewBtn.type = 'button';
+        viewBtn.className = 'modal-btn';
+        viewBtn.textContent = '查看';
+        viewBtn.addEventListener('click', function () { closeHistoryModal(); showHistory(idx); });
+        var expBtn = document.createElement('button');
+        expBtn.type = 'button';
+        expBtn.className = 'modal-btn primary';
+        expBtn.textContent = '导出';
+        expBtn.addEventListener('click', function () { closeHistoryModal(); openExportModal(idx); });
+        actions.appendChild(viewBtn);
+        actions.appendChild(expBtn);
+        item.appendChild(title);
+        item.appendChild(sub);
+        item.appendChild(actions);
+        historyListEl.appendChild(item);
+      })(i);
+    }
+  }
+
+  function extractActiveData() {
+    var out = {};
+    Object.keys(state || {}).forEach(function (k) {
+      if (!(/^\d+$/.test(k) || k === '_reflect' || k === '_locked')) return;
+      try { out[k] = JSON.parse(JSON.stringify(state[k])); } catch (e) { out[k] = state[k]; }
+    });
+    return out;
+  }
+  function roundForExport(histIndex) {
+    if (histIndex >= 0) {
+      var h = historyList()[histIndex];
+      if (h && typeof h === 'object') {
+        var p = parseIsoDate(h.start);
+        var days = Number(h.days);
+        if (p && Math.floor(days) === days && days >= 1 && days <= 366) {
+          var startD = new Date(p.y, p.m, p.d);
+          return { no: Number(h.no) || 0, start: h.start, end: fmtIsoDate(addDaysDate(startD, days - 1)),
+            days: days, archived: true, startParts: p,
+            data: (h.data && typeof h.data === 'object') ? h.data : {} };
+        }
+      }
+    }
+    var sd = new Date(START_Y, START_M, START_D);
+    return { no: ROUND_NO, start: activeStartIso(), end: fmtIsoDate(addDaysDate(sd, N - 1)),
+      days: N, archived: false, startParts: activeStartParts(), data: extractActiveData() };
+  }
+  function mdClean(s) {
+    return String(s == null ? '' : s).replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
+  }
+  function buildRoundMarkdown(r) {
+    var lines = [];
+    var startD = new Date(r.startParts.y, r.startParts.m, r.startParts.d);
+    lines.push('# ' + r.days + ' 天反思 · 第 ' + r.no + ' 轮', '');
+    lines.push('- 周期：' + r.start + ' 至 ' + r.end + '（共 ' + r.days + ' 天）');
+    lines.push('- 导出时间：' + fmtDateTime(new Date()));
+    lines.push('- 状态：' + (r.archived ? '已归档' : '进行中'));
+    lines.push('');
+    var data = r.data || {};
+    var refl = (data._reflect && typeof data._reflect === 'object') ? data._reflect : {};
+    var any = false;
+    for (var day = 1; day <= r.days; day++) {
+      var rows = Array.isArray(data[String(day)]) ? data[String(day)] : [];
+      var filled = [];
+      for (var i = 0; i < rows.length; i++) {
+        var it = rows[i];
+        if (!it || typeof it !== 'object') continue;
+        var c = String(it.content || '').trim(), m = String(it.remark || '').trim();
+        if (c || m) filled.push({ idx: i + 1, content: c, remark: m });
+      }
+      var reflection = String(refl[String(day)] || '').trim();
+      if (!filled.length && !reflection) continue;
+      any = true;
+      lines.push('## 第 ' + day + ' 天 · ' + fmtYmd(addDaysDate(startD, day - 1)), '');
+      if (filled.length) {
+        lines.push('| 序号 | 计划做什么 | 实际做了什么 |', '| --- | --- | --- |');
+        for (var j = 0; j < filled.length; j++) {
+          lines.push('| ' + filled[j].idx + ' | ' + mdClean(filled[j].content) + ' | ' + mdClean(filled[j].remark) + ' |');
+        }
+        lines.push('');
+      }
+      if (reflection) {
+        lines.push('**每日反思**', '');
+        lines.push(reflection.replace(/\r\n/g, '\n'));
+        lines.push('');
+      }
+    }
+    if (!any) lines.push('（本轮没有填写内容）', '');
+    return lines.join('\n') + '\n';
+  }
+  function buildRoundJson(r) {
+    var payload = {
+      format: '14day-reflection-round',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      round: { no: r.no, start: r.start, end: r.end, days: r.days, archived: r.archived },
+      data: r.data
+    };
+    return JSON.stringify(payload, null, 2) + '\n';
+  }
+  function closeExportModal() { exportModal.hidden = true; }
+  function openExportModal(histIndex) {
+    pendingExportHistory = (typeof histIndex === 'number') ? histIndex : -1;
+    var r = roundForExport(pendingExportHistory);
+    exportTitle.textContent = '导出成文件 · 第 ' + r.no + ' 轮';
+    exportDesc.textContent = '周期 ' + r.start + ' 至 ' + r.end + '（' + r.days + ' 天）。Markdown 适合直接阅读，JSON 是完整原始数据备份。';
+    exportMsg.textContent = '';
+    exportMsg.className = 'modal-msg';
+    exportModal.hidden = false;
+  }
+  function doExport(kind) {
+    var r = roundForExport(pendingExportHistory);
+    var isMd = kind === 'md';
+    var content = isMd ? buildRoundMarkdown(r) : buildRoundJson(r);
+    var mime = isMd ? 'text/markdown' : 'application/json';
+    var file = '该干正事了-第' + r.no + '轮-' + r.start + '.' + (isMd ? 'md' : 'json');
+    try {
+      if (window.ReflectExport && typeof window.ReflectExport.saveFile === 'function') {
+        var res = String(window.ReflectExport.saveFile(file, mime, content));
+        if (res.indexOf('OK:') === 0) {
+          exportMsg.className = 'modal-msg';
+          exportMsg.textContent = '已导出到：' + res.slice(3);
+          setTimeout(closeExportModal, 1800);
+        } else {
+          exportMsg.className = 'modal-msg warn';
+          exportMsg.textContent = '导出失败：' + res.replace(/^ERR:/, '');
+        }
+      } else {
+        var blob = new Blob([content], { type: mime + ';charset=utf-8' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = file;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+        exportMsg.className = 'modal-msg';
+        exportMsg.textContent = '已开始下载：' + file;
+        setTimeout(closeExportModal, 1200);
+      }
+    } catch (e) {
+      exportMsg.className = 'modal-msg warn';
+      exportMsg.textContent = '导出失败：' + (e && e.message ? e.message : '请重试');
+    }
+  }
+
+  function applyNextRoundState(nextState) {
+    state = nextState;
+    viewingHistory = -1;
+    syncRoundFromState();
+    lastDataText = JSON.stringify(state);
+    lsSetStore(JSON.stringify(state));
+    lsClearDirty();
+    lsSet(DAY_KEY, '1');
+    lsSet(DAY_ON_KEY, todayKey());
+    savedVersion = saveVersion;
+    buildDays();
+    selectDay(1, false);
+    setStatus('已开始新一轮：第 ' + ROUND_NO + ' 轮', false);
+  }
+
+  function applySyncedState(nextState, statusText) {
+    state = nextState;
+    viewingHistory = -1;
+    syncRoundFromState();
+    lastDataText = JSON.stringify(state);
+    lsSetStore(JSON.stringify(state));
+    lsClearDirty();
+    savedVersion = saveVersion;
+    buildDays();
+    selectDay(defaultActiveDay(), false);
+    setStatus(statusText, false);
+  }
+
+  async function startNextRound() {
+    if (isReadOnly() || viewingHistory >= 0 || current !== N || !loaded) return;
+    var today = todayKey();
+    if (!window.confirm('确定开始下一轮吗？\n\n当前第 ' + ROUND_NO + ' 轮会完整保存到「历史轮次」，新一轮从今天（' + today + '）重新算第 1 天。')) return;
+    nextRoundBtn.disabled = true;
+    var oldNo = ROUND_NO, oldStart = activeStartIso();
+    try {
+      var ok = await flushSave();
+      if (!ok) throw new Error('当前内容保存失败，请先检查保存状态再试');
+      var res = await fetchTimeout('/api/round/next', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ _round: (state && state._round) ? state._round : null })
+      }, 8000);
+      if (!res.ok) throw new Error('服务器返回 ' + res.status);
+      var out = await res.json();
+      if (!out || !out.ok || !out.state || typeof out.state !== 'object') throw new Error('返回数据异常');
+      applyNextRoundState(out.state);
+    } catch (e) {
+      // 请求可能已在服务端成功但响应超时/丢失：重新读取一次，避免重复开轮。
+      var recovered = false;
+      try {
+        var chk = await fetchTimeout('/api/data', { cache: 'no-store' }, 4000);
+        if (chk.ok) {
+          var d = await chk.json();
+          var rr = d && typeof d === 'object' ? d._round : null;
+          if (rr && (Number(rr.no) !== oldNo || String(rr.start) !== oldStart)) {
+            var startedByThisClick = Number(rr.no) === oldNo + 1 && String(rr.start) === today;
+            if (startedByThisClick) applyNextRoundState(d);
+            else applySyncedState(d, '已同步到最新轮次');
+            recovered = true;
+          }
+        }
+      } catch (_) { }
+      if (!recovered) {
+        var msg = (e && e.message) ? e.message : '请重试';
+        setStatus('开始下一轮失败：' + msg, true);
+        try { window.alert('开始下一轮失败：' + msg); } catch (_) { }
+      }
+    } finally {
+      renderEndActions();
+    }
+  }
+
   async function pollData() {
     if (!readonly || document.hidden) return;
     try {
       var res = await fetch('/api/data', { cache: 'no-store' });
       if (!res.ok) return;
       var data = await res.json();
-      var text = JSON.stringify(data);
+      var nextState = (data && typeof data === 'object' && !Array.isArray(data)) ? data : {};
+      var text = JSON.stringify(nextState);
       if (text === lastDataText) return;
       lastDataText = text;
-      state = (data && typeof data === 'object') ? data : {};
-      selectDay(current, false);
+      var oldSig = roundSig(state);
+      state = nextState;
+      syncRoundFromState();
+      var sig = roundSig(state);
+      if (oldSig !== sig) {
+        viewingHistory = -1;
+        buildDays();
+        selectDay(defaultActiveDay(), false);
+      } else {
+        if (viewingHistory >= historyList().length) viewingHistory = -1;
+        var maxDay = viewRound().days;
+        selectDay(current >= 1 && current <= maxDay ? current : defaultActiveDay(), false);
+      }
       setStatus('已同步手机', false);
     } catch (e) { }
   }
 
-  async function load() {
+  async function retryLoad() {
+    if (loaded) return;
+    await refreshRole();
     try {
-      var metaRes = await fetch('/api/meta', { cache: 'no-store' });
-      if (metaRes.ok) {
-        var meta = await metaRes.json();
-        applyMeta(meta);
-        readonly = !!(meta && meta.role === 'tablet');
+      var res = await fetchTimeout('/api/data', { cache: 'no-store' }, 5000);
+      if (!res.ok) {
+        var he = await httpErrorInfo(res);
+        if (he.fatal) throw fatalError('无法读取数据：' + he.message + '（请先备份/修复 data.json）');
+        throw new Error('bad status');
       }
-    } catch (e) { }
-    if (readonly) {
-      subtitleEl.textContent += ' · 平板只读（同步手机）';
-      lockBtn.disabled = true;
-      addRowBtn.disabled = true;
-      reflectionEl.readOnly = true;
-    }
-    var localDirty = false;
-    try { localDirty = localStorage.getItem(DIRTY_KEY) === '1'; } catch (_) { }
-    try {
-      var res = await fetch('/api/data', { cache: 'no-store' });
-      if (!res.ok) throw new Error('bad status');
       var data = await res.json();
       var serverState = (data && typeof data === 'object' && !Array.isArray(data)) ? data : {};
+      var localDirty = lsGetDirty();
+      var localState = null;
+      try { var rawLocal = lsGetStore(); if (rawLocal) localState = JSON.parse(rawLocal); } catch (_) { }
+      if (localState && (typeof localState !== 'object' || Array.isArray(localState))) localState = null;
       var useLocal = false;
-      if (!readonly && localDirty) {
-        try {
-          var localState = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
-          if (localState && typeof localState === 'object' && !Array.isArray(localState)) {
-            state = localState;
-            useLocal = true;
-          }
-        } catch (_) { }
+      if (!readonly && localDirty && localState) {
+        var lsig = roundSig(localState), ssig = roundSig(serverState);
+        if (lsig && ssig && lsig === ssig) { state = localState; useLocal = true; }
       }
       if (!useLocal) {
         state = serverState;
-        try { localStorage.removeItem(DIRTY_KEY); } catch (_) { }
+        lsSetStore(JSON.stringify(state));
+        lsClearDirty();
       }
+      loaded = true;
+      syncRoundFromState();
       lastDataText = JSON.stringify(serverState);
+      viewingHistory = -1;
+      updateHeader();
+      buildDays();
+      selectDay(defaultActiveDay(), false);
+      renderEndActions();
       if (useLocal) {
         setStatus('已存本机（待同步）', true);
-        setTimeout(saveNow, 200);
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(function () { saveNow(); }, 100);
       } else {
         setStatus(readonly ? '已同步手机' : '已保存', false);
       }
     } catch (e) {
-      try { state = JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {}; } catch (_) { state = {}; }
-      setStatus('已存本机（待同步）', true);
+      if (e && e.fatal) {
+        setStatus(e.message, true);
+        setTimeout(retryLoad, 15000);
+        return;
+      }
+      setStatus('服务器未连接，重试中…', true);
+      setTimeout(retryLoad, 3000);
     }
-    var t = todayDay();
-    if (t) {
-      todayBadge.textContent = '今天 · 第 ' + t + ' 天';
-      todayBadge.addEventListener('click', function () { selectDay(t, true); });
-    } else {
-      todayBadge.textContent = '共 ' + N + ' 天';
+  }
+
+  async function load() {
+    var meta = null;
+    await refreshRole();
+    try {
+      var metaRes = await fetchTimeout('/api/meta', { cache: 'no-store' }, 5000);
+      if (metaRes.ok) {
+        meta = await metaRes.json();
+        applyMeta(meta);
+      }
+    } catch (e) { }
+    var localDirty = lsGetDirty();
+    var localState = null;
+    try {
+      var rawLocal = lsGetStore();
+      if (rawLocal) localState = JSON.parse(rawLocal);
+    } catch (e) { }
+    if (localState && (typeof localState !== 'object' || Array.isArray(localState))) localState = null;
+    try {
+      var res = await fetchTimeout('/api/data', { cache: 'no-store' }, 5000);
+      if (!res.ok) {
+        var he = await httpErrorInfo(res);
+        if (he.fatal) throw fatalError('无法读取数据：' + he.message + '（请先备份/修复 data.json）');
+        throw new Error('bad status');
+      }
+      var data = await res.json();
+      var serverState = (data && typeof data === 'object' && !Array.isArray(data)) ? data : {};
+      var useLocal = false;
+      if (!readonly && localDirty && localState) {
+        var localSig = roundSig(localState);
+        var serverSig = roundSig(serverState);
+        // 本地缓存必须带有与服务器一致的轮次标识，避免旧版 60 天缓存写进新一轮。
+        if (localSig && serverSig && localSig === serverSig) {
+          state = localState;
+          useLocal = true;
+        }
+      }
+      if (!useLocal) {
+        state = serverState;
+        lsClearDirty();
+      }
+      loaded = true;
+      syncRoundFromState();
+      lastDataText = JSON.stringify(serverState);
+      if (useLocal) {
+        setStatus('已存本机（待同步）', true);
+        setTimeout(function () { clearTimeout(saveTimer); saveNow(); }, 200);
+      } else {
+        lsSetStore(JSON.stringify(state));
+        setStatus(readonly ? '已同步手机' : '已保存', false);
+      }
+    } catch (e) {
+      var fatalLoad = !!(e && e.fatal);
+      var adopted = false;
+      if (fatalLoad) {
+        state = {};
+        loaded = false;
+        setStatus(e.message, true);
+      } else {
+        // 服务器数据暂不可读时，只有本地缓存与服务器当前轮次一致才采用；拿不到 meta 时等重试。
+        var metaSig = '';
+        if (meta && meta.round != null && meta.start_date) {
+          metaSig = [meta.round, meta.start_date, meta.days, meta.history_count || 0].join('|');
+        }
+        var cachedSig = localState ? roundSig(localState) : '';
+        if (!readonly && localState && metaSig && cachedSig && cachedSig === metaSig) {
+          state = localState;
+          loaded = true;
+          adopted = true;
+        } else {
+          state = {};
+          loaded = false;
+        }
+        syncRoundFromState();
+        if (adopted) {
+          setStatus(localDirty ? '已存本机（待同步）' : '已同步本机缓存（离线）', true);
+          if (localDirty) {
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(function () { saveNow(); }, 200);
+          }
+        } else {
+          setStatus('等待同步服务器数据（重试中…）', true);
+        }
+      }
     }
     buildDays();
-    selectDay(t || 1, false);
+    var day = defaultActiveDay();
+    var savedDay = parseInt(lsGet(DAY_KEY), 10);
+    if (savedDay && savedDay >= 1 && savedDay <= N && lsGet(DAY_ON_KEY) === todayKey()) day = savedDay;
+    selectDay(day, false);
+    updateHeader();
+    renderEndActions();
+    if (!loaded) {
+      var fatalShown = false;
+      try { fatalShown = /无法读取数据|数据文件|超过上限/.test(saveState.textContent || ''); } catch (_) { }
+      setTimeout(retryLoad, fatalShown ? 15000 : 3000);
+    }
     if (readonly) setInterval(pollData, 5000);
   }
 
   reflectionEl.addEventListener('input', function () {
-    if (readonly) return;
+    if (isReadOnly() || !loaded) return;
     setReflection(current, reflectionEl.value);
     queueSave();
   });
 
   lockBtn.addEventListener('click', function () {
-    if (readonly) return;
+    if (isReadOnly() || !loaded) return;
     if (isLocked(current)) {
       if (!window.confirm('要解锁并修改这一天的计划吗？')) return;
       delete lockedMap()[String(current)];
@@ -510,7 +1321,7 @@
   });
 
   addRowBtn.addEventListener('click', function () {
-    if (readonly || isLocked(current)) return;
+    if (isReadOnly() || !loaded || isLocked(current)) return;
     var arr = getRows(current);
     arr.push({ content: '', remark: '' });
     renderRows();
@@ -524,6 +1335,21 @@
     }, 30);
     queueSave();
   });
+
+  todayBadge.addEventListener('click', function () {
+    if (viewingHistory >= 0) { showHistory(-1); return; }
+    selectDay(activeTodayDay() || defaultActiveDay(), true);
+  });
+  historyBtn.addEventListener('click', openHistoryModal);
+  backCurrentBtn.addEventListener('click', function () { showHistory(-1); });
+  historyCloseBtn.addEventListener('click', closeHistoryModal);
+  historyModal.addEventListener('click', function (e) { if (e.target === historyModal) closeHistoryModal(); });
+  exportBtn.addEventListener('click', function () { openExportModal(-1); });
+  nextRoundBtn.addEventListener('click', startNextRound);
+  exportMdBtn.addEventListener('click', function () { doExport('md'); });
+  exportJsonBtn.addEventListener('click', function () { doExport('json'); });
+  exportCancelBtn.addEventListener('click', closeExportModal);
+  exportModal.addEventListener('click', function (e) { if (e.target === exportModal) closeExportModal(); });
 
   window.addEventListener('resize', function () {
     var tas = rowsEl.querySelectorAll('textarea');

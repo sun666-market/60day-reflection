@@ -1,6 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # 任务时间禁用娱乐应用：
-# 只有当天 60 天反思 / 每日主线里写了「休息」的时间段才能打开；
+# 只有当天 14 天反思 / 每日主线里写了「休息」的时间段才能打开；
 # 写了任务的时间段、没安排的时间都禁用（浏览器不拦）。
 # 依赖 ~/bin/rish（本机 adb 或 Shizuku shell）；要改禁用的应用改 config.ini 的 [blocker] blocklist
 export HOME="${HOME:-/data/data/com.termux/files/home}"

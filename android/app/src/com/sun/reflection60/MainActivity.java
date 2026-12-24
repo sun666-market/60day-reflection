@@ -28,17 +28,17 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF0D0F13);
+        root.setBackgroundColor(0xFF070B14);
 
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(14), dp(6), dp(10), dp(6));
-        bar.setBackgroundColor(0xFF10141B);
+        bar.setBackgroundColor(0xFF0B1220);
 
         TextView title = new TextView(this);
-        title.setText("60 天反思");
-        title.setTextColor(0xFFE8EBF0);
+        title.setText("该干正事了");
+        title.setTextColor(0xFFC6FF3D);
         title.setTextSize(16);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         bar.addView(title, new LinearLayout.LayoutParams(0,
@@ -46,14 +46,14 @@ public final class MainActivity extends Activity {
 
         TextView settingsBtn = new TextView(this);
         settingsBtn.setText("专注设置");
-        settingsBtn.setTextColor(0xFFBFDBFE);
+        settingsBtn.setTextColor(0xFFC6FF3D);
         settingsBtn.setTextSize(13);
         settingsBtn.setTypeface(Typeface.DEFAULT_BOLD);
         settingsBtn.setGravity(Gravity.CENTER);
         GradientDrawable gd = new GradientDrawable();
-        gd.setColor(0xFF1B2432);
+        gd.setColor(0xFF111C33);
         gd.setCornerRadius(dp(10));
-        gd.setStroke(dp(1), 0xFF33465F);
+        gd.setStroke(dp(1), 0xFF3A4A1E);
         settingsBtn.setBackground(gd);
         settingsBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
         settingsBtn.setOnClickListener(v -> startActivity(new Intent(MainActivity.this, SettingsActivity.class)));
@@ -62,7 +62,7 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         webView = new WebView(this);
-        webView.setBackgroundColor(0xFF0D0F13);
+        webView.setBackgroundColor(0xFF070B14);
         // Token changes every launch; never restore an old URL/token from saved state.
         webView.setSaveEnabled(false);
         WebSettings ws = webView.getSettings();
@@ -72,7 +72,7 @@ public final class MainActivity extends Activity {
         ws.setAllowFileAccess(false);
         ws.setAllowContentAccess(false);
         ws.setJavaScriptCanOpenWindowsAutomatically(false);
-        ws.setUserAgentString(ws.getUserAgentString() + " Reflection60App/1.0");
+        ws.setUserAgentString(ws.getUserAgentString() + " Reflection60App/1.1");
         webView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 if (server != null && url != null && url.startsWith("http://127.0.0.1:" + server.getPort())) {
@@ -87,6 +87,7 @@ public final class MainActivity extends Activity {
             }
         });
         webView.setWebChromeClient(new android.webkit.WebChromeClient());
+        webView.addJavascriptInterface(new ExportBridge(this), "ReflectExport");
         root.addView(webView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);

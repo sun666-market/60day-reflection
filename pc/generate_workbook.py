@@ -12,13 +12,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "lib"))
 import config as cfgmod  # noqa: E402
 
 _CFG = cfgmod.load()
-TITLE = cfgmod.get(_CFG, "general", "title", "60 天反思")
+TITLE = cfgmod.get(_CFG, "general", "title", "14 天反思")
 START = date.fromisoformat(cfgmod.get(_CFG, "general", "start_date", "2026-12-18"))
-DAYS = cfgmod.get_int(_CFG, "general", "days", 60)
+DAYS = cfgmod.get_int(_CFG, "general", "days", 14)
 ROWS = 20  # 每天预填的序号行数
 OUT = cfgmod.get(
     _CFG, "pc", "workbook_path",
-    str(pathlib.Path.home() / "Desktop" / "60天反思.xlsx"))
+    str(pathlib.Path.home() / "Desktop" / "14天反思.xlsx"))
 
 
 def main():

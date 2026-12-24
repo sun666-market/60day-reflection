@@ -13,14 +13,14 @@ public final class GuardConfig {
     private static final String PREFS = "guard_config";
     private static final String KEY = "config";
     public static final String DEFAULT_REMINDERS =
-            "07:30 早读 20 分钟\n12:40 午睡 20-30 分钟\n22:20 填写 60 天反思";
+            "07:30 早读 20 分钟\n12:40 午睡 20-30 分钟\n22:20 填写 14 天反思";
     public static final String[] DEFAULT_RESTRICTED = {
-            "com.ss.android.ugc.aweme", // 抖音
+            "com.ss.android.ugc.aweme", // 抖音（强制受限）
             "com.xingin.xhs",          // 小红书
             "tv.danmaku.bili",         // B站
             "com.smile.gifmaker",      // 快手
-            "com.dragon.read",         // 番茄小说
-            "com.tencent.tmgp.sgame",  // 王者荣耀
+            "com.dragon.read",         // 番茄免费小说（强制受限）
+            "com.tencent.tmgp.sgame",  // 王者荣耀（强制受限）
             "com.sina.weibo",          // 微博
             "com.zhihu.android"        // 知乎
     };
@@ -51,6 +51,7 @@ public final class GuardConfig {
             cfg.put("earlySleepEnd", "07:00");
             cfg.put("resetHour", 3);
             cfg.put("reminders", DEFAULT_REMINDERS);
+            GuardPolicy.enforceProtected(cfg);
         } catch (Exception ignored) { }
         return cfg;
     }
@@ -64,7 +65,9 @@ public final class GuardConfig {
             return cfg;
         }
         try {
-            return new JSONObject(raw);
+            JSONObject cfg = new JSONObject(raw);
+            GuardPolicy.enforceProtected(cfg);
+            return cfg;
         } catch (Exception e) {
             JSONObject cfg = defaults(ctx);
             save(ctx, cfg);
@@ -73,6 +76,7 @@ public final class GuardConfig {
     }
 
     public static void save(Context ctx, JSONObject cfg) {
+        GuardPolicy.enforceProtected(cfg);
         SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         sp.edit().putString(KEY, cfg.toString()).apply();
     }

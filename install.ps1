@@ -1,4 +1,4 @@
-﻿# 60 天反思 电脑端安装脚本（Windows）
+﻿# 14 天反思 电脑端安装脚本（Windows）
 # 用法：右键 PowerShell 或终端运行
 #   powershell -ExecutionPolicy Bypass -File install.ps1
 # 可带参数：-PythonExe "python" -Vault "C:/Users/你/Documents/Obsidian Vault" -DailyFile "..." -Workbook "..."
@@ -95,7 +95,7 @@ if ($Workbook) { Set-IniValue $cfgPath 'pc' 'workbook_path' ($Workbook -replace 
 if ($BackupsDir) { Set-IniValue $cfgPath 'pc' 'backups_dir' ($BackupsDir -replace '\\', '/') }
 
 $title = Get-IniValue $cfgPath 'general' 'title'
-if (-not $title) { $title = '60 天反思' }
+if (-not $title) { $title = '14 天反思' }
 $reflect = Get-IniValue $cfgPath 'reminders' 'reflect'
 if (-not $reflect) { $reflect = '22:20' }
 

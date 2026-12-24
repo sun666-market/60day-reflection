@@ -31,8 +31,9 @@ MARKER_RE = re.compile(
 )
 
 
-def heading_date(text, base_date):
-    """从标题里推日期；返回 None 表示该标题下内容不归属日期。"""
+def heading_date(text, base_date, anchor=None):
+    """从标题里推日期；返回 None 表示该标题下内容不归属日期。
+    子标题里的「今天/明日」相对父标题已经确定的日期（anchor），否则才相对 base_date。"""
     m = DATE_RE.search(text)
     d = None
     if m:
@@ -40,10 +41,11 @@ def heading_date(text, base_date):
             d = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
         except ValueError:
             d = None
+    ref = anchor or base_date
     if "今天" in text or "今日" in text:
-        return d or base_date
+        return d or ref
     if "明天" in text or "明日" in text:
-        return d or (base_date + timedelta(days=1))
+        return d or (ref + timedelta(days=1))
     return d
 
 
@@ -56,6 +58,7 @@ def extract_tasks(path, target_date, base_date):
         return None
     lines = text.splitlines()
     section_date = None
+    section_base = None
     in_tomorrow = False
     found = []
     seen = set()
@@ -64,11 +67,17 @@ def extract_tasks(path, target_date, base_date):
         hm_head = re.match(r"^\s{0,3}(#{1,6})\s+(.*)$", line)
         if hm_head:
             level = len(hm_head.group(1))
-            new_date = heading_date(hm_head.group(2), base_date)
+            head_text = hm_head.group(2)
+            has_explicit_date = bool(DATE_RE.search(head_text))
+            new_date = heading_date(head_text, base_date, section_base)
             if new_date is not None:
                 section_date = new_date
+                # 三级「今日/明日一件事」子标题只改内容归属日，不改变父节的基准日
+                if level <= 2 or has_explicit_date:
+                    section_base = new_date
             elif level <= 2:
                 section_date = None
+                section_base = None
             in_tomorrow = False
             continue
         if not line.strip():
@@ -85,25 +94,26 @@ def extract_tasks(path, target_date, base_date):
         marker = MARKER_RE.match(body)
         if marker:
             word, rest = marker.group(1), (marker.group(2) or "").strip()
+            anchor = section_base or base_date
             if not rest:
                 if word == "明日一件事":
                     in_tomorrow = True
-                    section_date = base_date + timedelta(days=1)
+                    section_date = anchor + timedelta(days=1)
                 else:
                     in_tomorrow = False
-                    section_date = base_date
+                    section_date = anchor
                 continue
             if word == "明日一件事":
-                inline_date = base_date + timedelta(days=1)
+                inline_date = anchor + timedelta(days=1)
             else:
-                inline_date = base_date
+                inline_date = anchor
             body = rest
         if not body:
             continue
         if inline_date is not None:
             owned_date = inline_date
         else:
-            owned_date = (base_date + timedelta(days=1)) if in_tomorrow else section_date
+            owned_date = section_date
         if owned_date != target_date:
             continue
         parsed = parse_time(body)

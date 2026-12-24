@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run platform-independent JVM tests for RestWindows, PlanLock and GuardPolicy.
+# Run platform-independent JVM tests for RestWindows, RoundMeta, PlanLock and GuardPolicy.
 # Requirements: JDK 17+ and an org.json jar (e.g. json-20240303.jar).
 # Usage: JAVA_HOME=/path/to/jdk17 JSON_JAR=/path/to/json-20240303.jar bash scripts/test-logic.sh
 set -euo pipefail
@@ -20,6 +20,7 @@ OUT="$ROOT/build/jvm-test/classes"
 mkdir -p "$OUT"
 "$JAVAC" -encoding UTF-8 -cp "$JSON_JAR" -d "$OUT" \
   "$ROOT/app/src/com/sun/reflection60/RestWindows.java" \
+  "$ROOT/app/src/com/sun/reflection60/RoundMeta.java" \
   "$ROOT/app/src/com/sun/reflection60/PlanLock.java" \
   "$ROOT/app/src/com/sun/reflection60/GuardPolicy.java" \
   "$ROOT/tests/com/sun/reflection60/LogicTests.java"

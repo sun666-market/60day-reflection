@@ -14,7 +14,7 @@ import sys
 
 BASE = pathlib.Path(__file__).resolve().parent
 DEFAULT_PATH = BASE.parent / "sync" / "phone-data.json"
-MAX_BYTES = 2_000_000
+MAX_BYTES = 24_000_000
 
 
 def main():

@@ -2,6 +2,7 @@ package com.sun.reflection60;
 
 import android.content.Context;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
@@ -32,12 +33,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Minimal HTTP/1.1 server on 127.0.0.1 for the bundled 60-day reflection page.
+ * Minimal HTTP/1.1 server on 127.0.0.1 for the bundled 14-day reflection page.
  * Implements the subset of phone/server.py that the page needs: /, /api/config,
  * /api/role, /api/status, /api/data (GET + POST with plan lock).
  */
 public final class LocalWebServer {
-    private static final int MAX_BODY = 2_000_000;
+    private static final int MAX_BODY = 24_000_000;
+    private static final long MAX_DATA_FILE = 24_000_000L;
     private final Context ctx;
     private final File dataFile;
     private final File dailyFile;
@@ -71,6 +73,12 @@ public final class LocalWebServer {
     public void start() throws IOException {
         if (!running.compareAndSet(false, true)) return;
         apiToken = newToken();
+        try {
+            ensureRoundInitialized();
+        } catch (IOException e) {
+            running.set(false);
+            throw e;
+        }
         ServerSocket bound = null;
         try {
             for (int p = 8765; p <= 8775; p++) {
@@ -110,6 +118,32 @@ public final class LocalWebServer {
         }, "reflection-http-accept");
         acceptThread.setDaemon(true);
         acceptThread.start();
+    }
+
+    /** First launch (or legacy upgrade) sets/archives rounds before the page can load. */
+    private void ensureRoundInitialized() throws IOException {
+        synchronized (dataLock) {
+            JSONObject prev;
+            try {
+                prev = loadDataStrict(dataFile);
+            } catch (DataLoadException e) {
+                // Never treat an unreadable/oversized data.json as empty: abort startup instead of overwriting it.
+                throw new IOException("data.json " + e.code + ": " + e.getMessage());
+            }
+            try {
+                JSONObject next = RoundMeta.ensureInitialized(prev, LocalDate.now());
+                if (next != prev) {
+                    byte[] encoded = next.toString().getBytes(StandardCharsets.UTF_8);
+                    if (encoded.length > MAX_DATA_FILE) throw new IOException("data too large");
+                    backupDataFile(dataFile);
+                    atomicWrite(dataFile, encoded);
+                }
+            } catch (IOException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IOException("round init failed: " + e.getMessage());
+            }
+        }
     }
 
     private ServerSocket bind(int p) throws IOException {
@@ -223,25 +257,87 @@ public final class LocalWebServer {
                     return json(200, o);
                 }
                 if ("/api/config".equals(req.path)) {
+                    JSONObject data;
+                    synchronized (dataLock) {
+                        try { data = loadDataStrict(dataFile); }
+                        catch (DataLoadException e) { return dataErrorResponse(e); }
+                    }
+                    RoundMeta.Round round = RoundMeta.active(data);
+                    JSONArray hist = data.optJSONArray("_history");
                     JSONObject o = new JSONObject();
                     o.put("ok", true);
-                    o.put("start", RestWindows.START.toString());
-                    o.put("days", RestWindows.DAYS);
+                    o.put("start", round.start.toString());
+                    o.put("days", round.days);
+                    o.put("round", round.no);
+                    o.put("historyCount", hist == null ? 0 : hist.length());
+                    o.put("hasHistory", hist != null && hist.length() > 0);
                     return json(200, o);
                 }
                 if ("/api/status".equals(req.path)) {
-                    JSONObject data = loadJson(dataFile);
-                    JSONObject daily = loadJson(dailyFile);
+                    JSONObject data;
+                    synchronized (dataLock) {
+                        try { data = loadDataStrict(dataFile); }
+                        catch (DataLoadException e) { return dataErrorResponse(e); }
+                    }
+                    JSONObject daily = loadJsonLenient(dailyFile);
                     return json(200, RestWindows.statusPayload(LocalDate.now(), LocalTime.now(), data, daily));
                 }
                 if (req.path.startsWith("/api/data")) {
-                    byte[] raw = readFileBytes(dataFile);
+                    byte[] raw;
+                    synchronized (dataLock) {
+                        try {
+                            raw = readDataBytesStrict(dataFile);
+                            if (raw != null) parseDataStrict(raw);
+                        } catch (DataLoadException e) {
+                            return dataErrorResponse(e);
+                        }
+                    }
                     if (raw == null) raw = "{}".getBytes(StandardCharsets.UTF_8);
                     return new Response(200, "application/json; charset=utf-8", raw);
                 }
                 return new Response(404, "text/plain; charset=utf-8", "not found".getBytes(StandardCharsets.UTF_8));
             }
             if ("POST".equals(req.method)) {
+                if ("/api/round/next".equals(req.path)) {
+                    Response rejected = checkPostRequest(req);
+                    if (rejected != null) return rejected;
+                    JSONObject reqBody;
+                    try {
+                        String bodyText = new String(req.body, StandardCharsets.UTF_8).trim();
+                        reqBody = bodyText.isEmpty() ? new JSONObject() : new JSONObject(bodyText);
+                    } catch (Exception e) {
+                        return json(400, new JSONObject().put("error", "bad json"));
+                    }
+                    JSONObject nextState;
+                    synchronized (dataLock) {
+                        JSONObject prev;
+                        try { prev = loadDataStrict(dataFile); }
+                        catch (DataLoadException e) { return dataErrorResponse(e); }
+                        if (roundMismatch(prev, reqBody.optJSONObject("_round"))) {
+                            return json(409, new JSONObject().put("error", "round_changed")
+                                    .put("message", "轮次已变更，请刷新页面"));
+                        }
+                        try {
+                            nextState = RoundMeta.startNextRound(prev, LocalDate.now(),
+                                    java.time.LocalDateTime.now().withNano(0).toString());
+                            byte[] encoded = nextState.toString().getBytes(StandardCharsets.UTF_8);
+                            if (encoded.length > MAX_DATA_FILE) {
+                                return json(413, new JSONObject().put("error", "data_too_large")
+                                        .put("message", "数据过大，未能开始下一轮"));
+                            }
+                            backupDataFile(dataFile);
+                            atomicWrite(dataFile, encoded);
+                        } catch (IOException e) {
+                            return json(500, new JSONObject().put("ok", false));
+                        } catch (Exception e) {
+                            return json(500, new JSONObject().put("ok", false));
+                        }
+                    }
+                    JSONObject out = new JSONObject();
+                    out.put("ok", true);
+                    out.put("state", nextState);
+                    return json(200, out);
+                }
                 if (!req.path.startsWith("/api/data")) {
                     return new Response(404, "text/plain; charset=utf-8", "not found".getBytes(StandardCharsets.UTF_8));
                 }
@@ -253,8 +349,21 @@ public final class LocalWebServer {
                 } catch (Exception e) {
                     return json(400, new JSONObject().put("error", "bad json"));
                 }
+                JSONObject clientRound = next.optJSONObject("_round");
                 synchronized (dataLock) {
-                    JSONObject prev = loadJson(dataFile);
+                    JSONObject prev;
+                    try { prev = loadDataStrict(dataFile); }
+                    catch (DataLoadException e) { return dataErrorResponse(e); }
+                    // A save from a stale page (old round) must not overwrite the new round's data.
+                    if (roundMismatch(prev, clientRound)) {
+                        return json(409, new JSONObject().put("error", "round_changed")
+                                .put("message", "轮次已变更，请刷新页面"));
+                    }
+                    // Round metadata is server-owned; normal saves must never wipe or rewrite it.
+                    next.remove("_round");
+                    next.remove("_history");
+                    if (prev.has("_round")) next.put("_round", prev.get("_round"));
+                    if (prev.has("_history")) next.put("_history", prev.get("_history"));
                     try {
                         PlanLock.checkPlanLock(prev, next);
                     } catch (PlanLock.LockedException e) {
@@ -265,7 +374,12 @@ public final class LocalWebServer {
                         return json(409, err);
                     }
                     try {
-                        atomicWrite(dataFile, req.body);
+                        byte[] encoded = next.toString().getBytes(StandardCharsets.UTF_8);
+                        if (encoded.length > MAX_DATA_FILE) {
+                            return json(413, new JSONObject().put("error", "data_too_large")
+                                    .put("message", "数据过大，未能保存"));
+                        }
+                        atomicWrite(dataFile, encoded);
                     } catch (IOException e) {
                         return json(500, new JSONObject().put("ok", false));
                     }
@@ -362,10 +476,11 @@ public final class LocalWebServer {
         }
     }
 
-    private static byte[] readAll(InputStream is, int limit) throws IOException {
+    private static byte[] readAll(InputStream is, long limit) throws IOException {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
-        int n, total = 0;
+        int n;
+        long total = 0;
         while ((n = is.read(buf)) > 0) {
             total += n;
             if (total > limit) throw new IOException("asset too large");
@@ -374,22 +489,100 @@ public final class LocalWebServer {
         return bos.toByteArray();
     }
 
-    private static byte[] readFileBytes(File f) {
-        if (!f.exists() || !f.isFile()) return null;
-        try (InputStream is = new FileInputStream(f)) {
-            return readAll(is, MAX_BODY);
-        } catch (IOException e) {
-            return null;
+    private static final class DataLoadException extends Exception {
+        final String code;
+        DataLoadException(String code, String message) {
+            super(message);
+            this.code = code;
         }
     }
 
-    private static JSONObject loadJson(File f) {
-        byte[] raw = readFileBytes(f);
-        if (raw == null) return new JSONObject();
+    private static Response dataErrorResponse(DataLoadException e) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("ok", false);
+        o.put("error", e.code);
+        o.put("message", "data_corrupt".equals(e.code) || "data_unreadable".equals(e.code)
+                ? "数据文件无法读取，已停止操作以保护原有数据" : "数据文件过大，已停止操作以保护原有数据");
+        return json(500, o);
+    }
+
+    /** Strict data.json read: missing file is empty state; corrupt/oversized/unreadable throws. */
+    private static byte[] readDataBytesStrict(File f) throws DataLoadException {
+        if (!f.exists()) return null;
+        if (!f.isFile()) throw new DataLoadException("data_unreadable", "not a regular file");
+        if (f.length() > MAX_DATA_FILE) throw new DataLoadException("data_too_large", "file too large");
+        try (InputStream is = new FileInputStream(f)) {
+            byte[] raw = readAll(is, MAX_DATA_FILE);
+            if (raw.length == 0) throw new DataLoadException("data_corrupt", "empty file");
+            return raw;
+        } catch (IOException e) {
+            throw new DataLoadException("data_unreadable", e.getMessage());
+        }
+    }
+
+    private static JSONObject parseDataStrict(byte[] raw) throws DataLoadException {
         try {
             return new JSONObject(new String(raw, StandardCharsets.UTF_8));
         } catch (Exception e) {
+            throw new DataLoadException("data_corrupt", e.getMessage());
+        }
+    }
+
+    private static JSONObject loadDataStrict(File f) throws DataLoadException {
+        byte[] raw = readDataBytesStrict(f);
+        if (raw == null) return new JSONObject();
+        return parseDataStrict(raw);
+    }
+
+    /** Non-critical small sidecar files (daily_tasks.json) stay tolerant. */
+    private static JSONObject loadJsonLenient(File f) {
+        if (!f.exists() || !f.isFile()) return new JSONObject();
+        try (InputStream is = new FileInputStream(f)) {
+            byte[] raw = readAll(is, 4_000_000);
+            return new JSONObject(new String(raw, StandardCharsets.UTF_8));
+        } catch (Exception e) {
             return new JSONObject();
+        }
+    }
+
+    /** True when the page posted _round metadata missing or not matching the server's active round. */
+    private static boolean roundMismatch(JSONObject prev, JSONObject clientRound) {
+        JSONObject server = prev == null ? null : prev.optJSONObject("_round");
+        if (server == null) return false;
+        String sStart = server.optString("start", "");
+        int sNo = server.optInt("no", -1);
+        int sDays = server.optInt("days", -1);
+        // Malformed server _round mirrors Python: treat as no active round rather than locking saves.
+        if (sStart.isEmpty() || sNo < 1 || sDays < 1) return false;
+        if (clientRound == null) return true;
+        try {
+            String cStart = clientRound.optString("start", "");
+            int cNo = clientRound.optInt("no", -1);
+            int cDays = clientRound.optInt("days", -1);
+            return !sStart.equals(cStart) || sNo != cNo || sDays != cDays;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    /** Copies data.json to data.json.bak before round transitions so a bad write can be recovered. */
+    private static void backupDataFile(File f) {
+        if (!f.exists() || !f.isFile()) return;
+        File parent = f.getParentFile();
+        if (parent == null) return;
+        File tmp = new File(parent, f.getName() + ".bak.tmp-" + System.nanoTime());
+        try {
+            Files.copy(f.toPath(), tmp.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            try {
+                Files.move(tmp.toPath(), new File(parent, f.getName() + ".bak").toPath(),
+                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (Exception e) {
+                Files.move(tmp.toPath(), new File(parent, f.getName() + ".bak").toPath(),
+                        StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException ignored) {
+        } finally {
+            if (tmp.exists()) tmp.delete();
         }
     }
 

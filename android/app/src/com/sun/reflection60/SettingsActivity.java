@@ -62,10 +62,11 @@ public final class SettingsActivity extends Activity {
 
     private static final class AppEntry {
         final String pkg, label;
+        final boolean forced;
         boolean restricted, positive;
         String minutes;
-        AppEntry(String pkg, String label, boolean restricted, String minutes, boolean positive) {
-            this.pkg = pkg; this.label = label; this.restricted = restricted;
+        AppEntry(String pkg, String label, boolean forced, boolean restricted, String minutes, boolean positive) {
+            this.pkg = pkg; this.label = label; this.forced = forced; this.restricted = restricted;
             this.minutes = minutes; this.positive = positive;
         }
     }
@@ -80,10 +81,12 @@ public final class SettingsActivity extends Activity {
         if (restricted == null) restricted = new JSONObject();
         appEntries.clear();
         for (AppInfo ai : launchable) {
-            boolean r = restricted.has(ai.pkg);
-            boolean p = !r && positive.contains(ai.pkg);
-            String mins = String.valueOf(restricted.optLong(ai.pkg, 30));
-            appEntries.add(new AppEntry(ai.pkg, ai.label, r, mins, p));
+            boolean force = GuardPolicy.isProtectedApp(ai.pkg, ai.label, ai.game);
+            boolean r = force || restricted.has(ai.pkg);
+            boolean p = !r && !force && positive.contains(ai.pkg);
+            long rawMins = restricted.optLong(ai.pkg, force ? GuardPolicy.PROTECTED_DEFAULT_MINUTES : 30);
+            String mins = String.valueOf(force ? GuardPolicy.clampProtectedMinutes(rawMins) : rawMins);
+            appEntries.add(new AppEntry(ai.pkg, ai.label, force, r, mins, p));
         }
 
         LinearLayout root = new LinearLayout(this);
@@ -294,7 +297,7 @@ public final class SettingsActivity extends Activity {
     private void buildAppsCard(LinearLayout parent) {
         LinearLayout card = addCard(parent);
         addSection(card, "应用额度与正向兑换");
-        addDesc(card, "勾选「受限」并填每日基础分钟数；勾选「正向」表示该应用使用时长可兑换奖励分钟。两者互斥。首次启动会预选已安装的常见娱乐应用。");
+        addDesc(card, "勾选「受限」并填每日基础分钟数；勾选「正向」表示该应用使用时长可兑换奖励分钟。两者互斥。首次启动会预选已安装的常见娱乐应用。\n短视频/视频类（抖音、快手、B站等）、小说/短剧类（番茄免费小说等）、所有游戏类应用（含系统识别的新装游戏）为强制受限应用：不能取消受限，每日基础时长最多 " + GuardPolicy.PROTECTED_MAX_MINUTES + " 分钟。");
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -384,10 +387,11 @@ public final class SettingsActivity extends Activity {
         row.addView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         final CheckBox rBox = new CheckBox(this);
-        rBox.setText("受限");
-        rBox.setTextColor(0xFFCBD5E1);
+        rBox.setText(e.forced ? "强制受限" : "受限");
+        rBox.setTextColor(e.forced ? 0xFFC6FF3D : 0xFFCBD5E1);
         rBox.setTextSize(12);
         rBox.setChecked(e.restricted);
+        rBox.setEnabled(!e.forced);
         row.addView(rBox);
 
         final EditText quota = edit(e.minutes, 48, InputType.TYPE_CLASS_NUMBER);
@@ -401,11 +405,20 @@ public final class SettingsActivity extends Activity {
         pBox.setText("正向");
         pBox.setTextColor(0xFFCBD5E1);
         pBox.setTextSize(12);
-        pBox.setChecked(e.positive);
+        pBox.setChecked(e.positive && !e.forced);
+        pBox.setEnabled(!e.forced);
+        if (e.forced) pBox.setAlpha(0.35f);
         row.addView(pBox);
 
         rBox.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (suppress[0]) return;
+            if (e.forced) {
+                e.restricted = true;
+                suppress[0] = true;
+                rBox.setChecked(true);
+                suppress[0] = false;
+                return;
+            }
             e.restricted = isChecked;
             if (isChecked) {
                 e.positive = false;
@@ -422,6 +435,13 @@ public final class SettingsActivity extends Activity {
         });
         pBox.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (suppress[0]) return;
+            if (e.forced) {
+                e.positive = false;
+                suppress[0] = true;
+                pBox.setChecked(false);
+                suppress[0] = false;
+                return;
+            }
             e.positive = isChecked;
             if (isChecked) {
                 e.restricted = false;
@@ -443,7 +463,7 @@ public final class SettingsActivity extends Activity {
     private void buildRulesCard(LinearLayout parent) {
         LinearLayout card = addCard(parent);
         addSection(card, "额外规则");
-        enforceRestBox = addCheck(card, "同时按 60 天反思计划的休息时间窗限制", cfg.optBoolean("enforceRestWindow", false));
+        enforceRestBox = addCheck(card, "同时按 14 天反思计划的休息时间窗限制", cfg.optBoolean("enforceRestWindow", false));
         addDesc(card, "开启后，即使还有额度，只有当天计划里写了「休息 / 午休 / 放松」的时间段才能使用受限应用；没写休息时段就全天不可用。");
 
         TextView jumpLab = new TextView(this);
@@ -520,7 +540,7 @@ public final class SettingsActivity extends Activity {
         addSection(card, "边界与隐私");
         addDesc(card, "• 需要：使用情况访问 + 悬浮窗 + 通知；建议关闭电池优化并允许自启动。\n"
                 + "• 普通 APK 软拦截不是系统冻结：强行停止本应用、撤销权限或卸载后拦截失效；分身/多用户可能统计不到；部分系统弹窗可能被误盖。\n"
-                + "• 60 天反思数据只保存在本应用私有目录，不联网、不上传；本机 HTTP 服务只监听 127.0.0.1。\n"
+                + "• 14 天反思数据只保存在本应用私有目录，不联网、不上传；本机 HTTP 服务只监听 127.0.0.1。\n"
                 + "• 桌面 Obsidian 同步本版未实现。");
     }
 
@@ -727,13 +747,15 @@ public final class SettingsActivity extends Activity {
             Set<String> positiveSeen = new HashSet<>();
             for (AppEntry e : appEntries) {
                 inUi.add(e.pkg);
-                if (e.restricted) {
+                boolean force = e.forced || GuardPolicy.isProtectedRestricted(e.pkg);
+                if (force || e.restricted) {
                     int mins;
                     try { mins = Integer.parseInt(e.minutes.trim()); }
                     catch (Exception ex) { mins = 30; }
-                    mins = Math.max(0, Math.min(1440, mins));
+                    if (force) mins = GuardPolicy.clampProtectedMinutes(mins);
+                    else mins = Math.max(0, Math.min(1440, mins));
                     restricted.put(e.pkg, mins);
-                } else if (e.positive) {
+                } else if (e.positive && !force) {
                     if (positiveSeen.add(e.pkg)) positive.put(e.pkg);
                 }
             }
@@ -752,6 +774,7 @@ public final class SettingsActivity extends Activity {
             }
             fresh.put("restricted", restricted);
             fresh.put("positive", positive);
+            GuardPolicy.enforceProtected(fresh);
             int jumpIdx = jumpSpinner.getSelectedItemPosition();
             String jumpPkg = (jumpIdx >= 0 && jumpIdx < jumpPackages.size()) ? jumpPackages.get(jumpIdx) : "";
             fresh.put("autoJumpPackage", jumpPkg);

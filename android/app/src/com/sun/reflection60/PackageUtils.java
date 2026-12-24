@@ -35,7 +35,8 @@ public final class PackageUtils {
             CharSequence label = ai.loadLabel(pm);
             String text = label == null ? pkg : label.toString().trim();
             if (text.isEmpty()) text = pkg;
-            map.put(pkg, new AppInfo(pkg, text));
+            boolean game = ai.category == ApplicationInfo.CATEGORY_GAME;
+            map.put(pkg, new AppInfo(pkg, text, game));
         }
         List<AppInfo> out = new ArrayList<>(map.values());
         final Collator collator = Collator.getInstance(Locale.CHINA);
@@ -57,6 +58,21 @@ public final class PackageUtils {
             if (cs != null && cs.length() > 0) return cs.toString();
         } catch (Exception ignored) { }
         return pkg;
+    }
+
+    /** 强制受限：静态名单、系统游戏分类，或名称命中娱乐关键词。 */
+    public static boolean isProtectedApp(Context ctx, String pkg) {
+        if (pkg == null) return false;
+        if (GuardPolicy.isProtectedRestricted(pkg)) return true;
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+            if (ai.category == ApplicationInfo.CATEGORY_GAME) return true;
+            CharSequence cs = ai.loadLabel(pm);
+            return cs != null && GuardPolicy.isProtectedByLabel(cs.toString());
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     public static boolean isInstalled(Context ctx, String pkg) {

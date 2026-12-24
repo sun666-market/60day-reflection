@@ -37,7 +37,7 @@ while [ ! -f "$STOP_FILE" ]; do
       "$T_NOON") notify 2102 "午睡提醒" "午休 20–30 分钟，别刷手机" ;;
       "$T_EVENING") notify 2103 "停一停" "到收尾时间了，准备休息" ;;
       "$T_CHARGE") notify 2104 "手机充电" "手机放到书桌充电，别带上床" ;;
-      "$T_REFLECT") notify 2105 "60 天反思" "点桌面「60 天反思」填今天这页，写完就睡" ;;
+      "$T_REFLECT") notify 2105 "14 天反思" "点桌面「14 天反思」填今天这页，写完就睡" ;;
     esac
   fi
   sleep 20

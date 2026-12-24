@@ -6,9 +6,9 @@
 
 | 键 | 说明 | 示例 |
 |---|---|---|
-| start_date | 周期第一天 | 2026-12-18 |
-| days | 总天数 | 60 |
-| title | 页面和提醒里显示的名字 | 60 天反思 |
+| start_date | 旧版数据兼容用的起始日期（新版以 `data.json` 的 `_round.start` 为准，首次打开当天自动为第 1 天） | 2026-12-18 |
+| days | 每轮天数；新版固定按 14 天一轮，此项仅作旧数据回退 | 14 |
+| title | 页面和提醒里显示的名字 | 该干正事了 |
 
 ## [server]
 
@@ -35,7 +35,7 @@
 | root | 本仓库在电脑上的根目录 | C:/Users/YOUR_USER/60day-reflection |
 | obsidian_vault | Obsidian 库目录 | C:/Users/YOUR_USER/Documents/Obsidian Vault |
 | daily_file | 每日主线笔记路径 | C:/Users/YOUR_USER/Documents/Obsidian Vault/每日主线.md |
-| workbook_path | 电脑桌面版表格（可选） | C:/Users/YOUR_USER/Desktop/60天反思.xlsx |
+| workbook_path | 电脑桌面版表格（可选） | C:/Users/YOUR_USER/Desktop/14天反思.xlsx |
 | backups_dir | 手机备份在电脑上的保存目录 | C:/Users/YOUR_USER/60day-reflection/backups |
 
 ## [ssh]

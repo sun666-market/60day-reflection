@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# 启动 60 天反思 本地网页服务（端口从 config.ini 读取，默认 127.0.0.1:8765）
+# 启动 14 天反思 本地网页服务（端口从 config.ini 读取，默认 127.0.0.1:8765）
 export HOME="${HOME:-/data/data/com.termux/files/home}"
 export PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 export PATH="$PREFIX/bin:$HOME/bin:$PATH"
